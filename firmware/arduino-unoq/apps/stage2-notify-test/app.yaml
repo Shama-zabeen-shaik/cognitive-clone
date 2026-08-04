@@ -1,0 +1,5 @@
+name: stage2-notify-test
+description: This example shows how to make the LED blink alternately.
+ports: []
+bricks: []
+icon: 🔴

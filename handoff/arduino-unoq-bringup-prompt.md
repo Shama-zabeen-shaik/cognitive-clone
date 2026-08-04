@@ -539,8 +539,8 @@ integration, so a failure at any point has one obvious suspect.
 | Stage | Objective | Status |
 | --- | --- | --- |
 | **1** | Official Blink example, unmodified — Python → STM32 | **COMPLETE 2026-08-03** — recovery verified |
-| **2** | STM32 → Python event notification | **NEXT** — after baseline is preserved |
-| **3** | Bidirectional RouterBridge validation | Not started |
+| **2** | STM32 → Python event notification | **PASS 2026-08-03** |
+| **3** | Bidirectional RouterBridge validation | **NEXT** |
 | **4** | **Windows AI ↔ Board Python integration (B5)** | Not started — largest unknown |
 | **5** | Pixels module | Not started |
 | **6** | Buttons module | Not started |
@@ -648,6 +648,44 @@ from the archive proves recovery of **function**.
 `baseline/` is now **read-only**. It is the rollback point. Do not modify it, do not delete the App
 Lab Blink project, and do not develop Seventh Sense logic inside it. Stage 2 onward works on fresh
 App Lab copies and separate repository paths.
+
+### STAGE 2 RESULT — PASS, 2026-08-03
+
+App `stage2-notify-test`, a fresh *Copy and edit app* from the Blink example. No Modulinos attached.
+Sketch emitted `Bridge.notify("mcu_tick", counter)` once per second from `loop()` using a 32-bit
+monotonic counter; Python registered `Bridge.provide("mcu_tick", …)` whose handler did nothing but
+enqueue to a `queue.Queue`, with all validation and printing in the app loop.
+
+All eight pre-fixed criteria met. Final output: `STAGE2_NOTIFY_PASS consecutive=60 gaps=0`. Blink
+remained functional throughout, Stop halted cleanly, and no build, upload, Router, Python, App Lab,
+runtime or shutdown errors occurred.
+
+**`STM32 → Python` event delivery via `notify()` is VERIFIED.** Combined with Stage 1, both
+directions are now individually proven.
+
+#### Two API facts promoted from UNVERIFIED to VERIFIED
+
+| Question | Answer |
+| --- | --- |
+| Can `Bridge.provide()` be called **before** `App.run()`? | **Yes.** Registration before `App.run()` works; no lazy-registration workaround is needed |
+| Does plain Python `print()` surface in App Lab output? | **Yes**, with `flush=True`. Container stdout buffering otherwise risks making successful delivery look silent — always pass `flush=True` |
+
+`Monitor.print()` was never needed and remains untested. Its documented prohibition inside
+`provide()` handlers still stands and is untried.
+
+#### What Stage 2 proves, and what it does not
+
+**Proves:** delivery integrity. 60 consecutive values, each exactly `previous + 1`, so no silent
+drops and no reordering at 1 Hz. The monotonic counter is what makes this stronger than "an event
+arrived" — given that oversized `notify()` payloads fail *silently*, integrity is the property worth
+testing.
+
+**Also proves, incidentally:** the queue design is sound. Events continued to arrive and be buffered
+while the app loop was blocked inside `Bridge.call()`, and none were lost. That validates the
+callback-enqueues / loop-validates split for every later module.
+
+**Does not prove:** throughput limits (1 Hz is far below any plausible ceiling), the 256-byte
+boundary, coordinated round-trip behaviour (Stage 3), B5, or anything about Modulino hardware.
 
 ### Baseline discipline — preserve every known-good state
 
