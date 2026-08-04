@@ -56,6 +56,8 @@ used before the official unit was available. Entries CC-005 and CC-006 originate
 | CC-024 | S2 | Vendor docs | Python Bridge constraints found only via forum, not documentation | Open |
 | CC-025 | S2 | Platform design | App Lab project source lives on the board, not the host | Open |
 | CC-026 | S2 | Vendor example | Official Blink example contradicts documented `provide_safe()` guidance | Open |
+| CC-027 | S3 | Firmware / Protocol validation | Stage 3 attempt 1 stalled before first `mcu_event`; multi-arg messaging suspected | Open |
+| CC-028 | S2 | Firmware / RouterBridge type marshalling | `uint32_t` callback parameter rejects a plain Python `int`; fixed via `int32_t` | Resolved |
 
 ---
 
@@ -857,6 +859,141 @@ precedent.
 **Recommendation to vendor.** Either use `provide_safe()` in the example, or annotate it explaining
 why `provide()` is acceptable for this specific case. Right now the two official sources disagree
 with no indication which governs.
+
+---
+
+## CC-027 — Stage 3 attempt 1 stalled before first `mcu_event`; multi-argument RouterBridge messaging suspected
+
+Severity S3. Area: Firmware / RouterBridge protocol validation. Status: Open. Raised 2026-08-04.
+
+**Context.** First execution of Stage 3, the acknowledgment-gated RouterBridge round-trip test
+(`stage3-roundtrip-test`).
+
+**Observed.**
+
+```
+Build:          PASS
+Upload:         PASS
+Python startup: PASS
+
+STAGE3_RT_READY target=30
+STAGE3_ROUNDTRIP_FAIL reason=STALL last_seq=NONE waited_s=10.1
+```
+
+No `RT` lines were ever produced.
+
+**What this proves.** The Python application started successfully, Stage 3's validation logic
+executed, and stall detection worked exactly as designed — the explicit `STALL` verdict is itself
+evidence the test harness fails loudly under a hang rather than blocking indefinitely.
+
+**What was not exercised.** No `mcu_event` reached Python. `on_mcu_event()` was never invoked.
+`Bridge.call("ack_event", ...)` never executed. `ack_event()` and `provide_safe()` were never
+exercised. The acknowledgment gate was never evaluated.
+
+**Primary diagnostic hypothesis.** Stage 3 introduced the project's first use of multi-argument
+RouterBridge messaging:
+
+```cpp
+Bridge.notify("mcu_event", event_seq, last_ack);
+```
+
+with
+
+```python
+def on_mcu_event(seq, last_ack):
+```
+
+Every previously verified stage exercised single-argument messaging only —
+`Bridge.call("set_led_state", led_state)` in Stage 1, `Bridge.notify("mcu_tick", counter)` /
+`def on_mcu_tick(counter):` in Stage 2. The multi-argument packing/unpacking path — documented as
+variadic in the official Bridge API Reference but never previously executed — is therefore the
+first diagnostic suspect, not the acknowledgment-gated protocol itself.
+
+**Lesson.** Even when API documentation advertises variadic signatures, introducing multiple new,
+previously-unexercised API behaviours in the same experiment increases diagnostic ambiguity when it
+fails. Future protocol stages should isolate serialization behaviour from protocol behaviour
+whenever practical.
+
+**Status.** Observation recorded only. No conclusion is made that RouterBridge has a
+multi-argument defect. Further controlled experiments are required.
+
+---
+
+## CC-028 — RouterBridge rejected a Python `int` against a C++ `uint32_t` callback parameter; `bool` succeeded
+
+Severity S2. Area: Firmware / RouterBridge type marshalling. Status: Resolved 2026-08-04.
+Raised 2026-08-04.
+
+**Context.** Stage 3 attempt 4 exercised `ack_event(uint32_t seq)` for the first time, via
+`Bridge.call("ack_event", seq)` where `seq` is a plain Python `int` produced by unpacking
+`on_mcu_event`'s packed payload. The identical single-argument call shape had just succeeded one
+line earlier for `start_roundtrip(bool start)` with `Bridge.call("start_roundtrip", True)`.
+
+**Observed.**
+
+```
+STAGE3_START_RPC_OK
+ValueError: Request 'ack_event' failed:
+Wrong type parameter in position: 0 (253)
+```
+
+**Root cause, sourced from primary library code, not inferred from the failure alone.**
+`Bridge.provide_safe()` dispatches through `arduino-libraries/Arduino_RPClite`. Its
+`RpcFunctionWrapper` (`src/wrapper.h`) deduces each callback's parameter types from the registered
+C++ function signature and validates the incoming MessagePack value against that exact type via
+`deserialize_single<T>()` (`src/rpclite_utils.h`), which calls `unpacker.unpackable(value)` — the
+literal source of the `"Wrong type parameter in position: "` error text. That check is implemented
+in the `hideakitai/MsgPack` library (`MsgPack/Unpacker.h`, declared as `Arduino_RPClite`'s
+`MsgPack (>=0.4.2)` dependency), which provides two distinct `unpackable<T>()` overloads selected
+by `std::is_signed<T>`:
+
+- **Unsigned target types** (`uint32_t` among them) accept only the MessagePack *unsigned* integer
+  wire-format family (`UInt7`/`UInt8`/`UInt16`/`UInt32`/`UInt64`); every other wire tag, including
+  the signed family, falls through to `return false`.
+- **Signed target types** (`int`, `int32_t`, etc.) accept *both* the signed and the unsigned
+  wire-format families, subject only to a size check.
+
+**What source inspection proves, versus what remains inferred.** The `unpackable<T>()` overload
+rule above — unsigned targets accept only the unsigned wire-format family, signed targets accept
+both — is read directly from `hideakitai/MsgPack` source and is not in question. Which wire tag
+Python's msgpack encoder actually attached to `seq` in this run **was not directly captured**; no
+wire-level sniff was performed, so that specific fact remains inferred, not observed. The
+source-proven rule is consistent with Python having used the signed family, since that is the one
+case the unsigned-only `uint32_t` overload would reject while `bool` — governed by its own
+dedicated wire type, unrelated to either integer family — still succeeds. `int32_t` is expected to
+work regardless of which specific family Python used, since the signed overload accepts both; a
+pass on attempt 5 corroborates the fix without by itself pinpointing the exact wire tag Python
+sent.
+
+**Sources (primary, fetched directly).**
+
+- `https://github.com/arduino-libraries/Arduino_RPClite` — `src/rpclite_utils.h`, `src/wrapper.h`
+- `https://github.com/hideakitai/MsgPack` — `MsgPack/Unpacker.h`, the `unpackable<T>()` overload
+  pair
+- `https://raw.githubusercontent.com/arduino-libraries/Arduino_RPClite/main/library.properties` —
+  confirms the `MsgPack (>=0.4.2)` dependency linking the two libraries
+
+**Consequence for this project.** Any C++ callback parameter intended to receive a plain Python
+integer must be declared as a **signed** type (`int`, `int32_t`, etc.), not an unsigned type,
+regardless of whether the value itself is non-negative. `uint32_t` is not demonstrated safe for
+plain Python `int` arguments anywhere in this project; it has only ever been exercised as an
+internal MCU-side variable type and inside the packed `mcu_event` payload, never as a `Bridge.call`
+parameter type in its own right until this attempt.
+
+**Resolved 2026-08-04.** Stage 3 attempt 5 applied the fix — `ack_event(uint32_t seq)` changed to
+`ack_event(int32_t seq)`, nothing else — and passed:
+
+```
+STAGE3_ROUNDTRIP_PASS trips=30 gaps=0 ack_rpc_ms_min=5.0 mean=6.2 max=7.4
+```
+
+**Precise conclusion.** In this tested path, `int32_t` accepted the Python integer where
+`uint32_t` did not. This corroborates the general `unpackable<T>()` overload rule sourced from
+`hideakitai/MsgPack` — signed C++ targets accept both signed and unsigned MessagePack integer wire
+families, unsigned targets accept only the unsigned family — but does not, by itself, independently
+confirm which specific wire tag Python's encoder used; no wire-level capture was performed. The
+practical rule for this project stands regardless: any C++ RouterBridge callback parameter
+receiving a plain Python integer must be declared as a signed type.
 
 ---
 

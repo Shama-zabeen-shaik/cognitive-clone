@@ -489,20 +489,58 @@ Lab. All seven GitHub releases (0.3.2 → 0.9.0) publish **zero binary assets**.
 10. **Identity of host USB device `VID_045E&PID_00CB`** (Microsoft-vendor HID in the baseline).
     Harmless — it is in the baseline so diffs exclude it.
 11. **Sensor units for thermo and distance.** Do not assume until observed.
-12. **Where App Lab stores or exports projects — STILL UNVERIFIED on this installation.**
+12. **Where App Lab stores or exports projects — PARTIALLY PROMOTED, 2026-08-03.**
 
-    *Documented, not observed:* Arduino documentation and release coverage state that App Lab
-    projects are stored directly on the UNO Q board rather than on the host, and that App Lab
-    provides one-click Export / Import producing standard `.zip` archives.
+    *Originally:* Arduino documentation and release coverage state that App Lab projects are
+    stored directly on the UNO Q board rather than on the host, and that App Lab provides
+    one-click Export / Import producing standard `.zip` archives. Neither claim was confirmed on
+    this installation at the time this item was written.
 
-    *Status here:* **neither claim has been confirmed on our installed App Lab 0.9.0.** Third-party
-    and vendor documentation is a strong indication, not evidence about this machine. Do not write
-    "source lives on the board" as fact, and do not filesystem-hunt on the host on the strength of
-    it.
+    *Promoted — the Export/Import mechanism itself.* Both promotion criteria below were met, twice
+    over. Export was used to capture the Blink RouterBridge baseline and, separately,
+    `stage2-notify-test`; both archives were committed and sha256-verified byte-identical to the
+    App Lab export. Both were then re-imported from the **committed repository copy** (not the
+    live App Lab project) and put through the full recovery procedure — checkout, import, build,
+    upload, run — reaching a clean LED blink for the baseline and
+    `STAGE2_NOTIFY_PASS consecutive=60 gaps=0` for Stage 2. **App Lab's Export/Import mechanism is
+    VERIFIED**: it produces a usable archive, and that archive reliably reproduces full working
+    function on re-import.
 
-    **Promotion criteria:** (a) observe an Export/Download control in the installed UI; (b) use it
-    and inspect the resulting archive's contents. Only then does the storage model become verified,
-    and only for what the archive actually demonstrates.
+    *Still open — the storage-location claim specifically.* Whether App Lab's canonical, live
+    project source resides on the board rather than the host, as opposed to merely being
+    exportable to a `.zip`, was not directly inspected (no filesystem comparison between board and
+    host was performed) and remains a separate, narrower claim from the mechanism itself. Do not
+    write "source lives on the board" as settled fact on this evidence alone.
+
+    **Promotion criteria (original, satisfied for the mechanism):** (a) observe an Export/Download
+    control in the installed UI — done; (b) use it and inspect the resulting archive's contents —
+    done, twice, with recovery exercised through to function each time.
+
+13. **Multi-argument RouterBridge delivery is documented but not yet observed.**
+
+    The official Bridge API Reference gives variadic signatures — `Bridge.notify(str, *args)` on
+    the Python side, `Bridge.notify(String, Args...)` on the sketch side — but every example this
+    project has executed uses exactly one argument: Blink's `set_led_state(bool)`, Stage 2's
+    `mcu_tick(counter)` / `on_mcu_tick(counter)`. No verified source in this project has shown a
+    multi-argument `notify()`/`provide()` call actually executing successfully.
+
+    Stage 3 is the first test of:
+
+    ```
+    Bridge.notify("mcu_event", event_seq, last_ack);
+    ```
+
+    with:
+
+    ```python
+    def on_mcu_event(seq, last_ack):
+    ```
+
+    **If Stage 3 fails before the first valid `RT` line, treat multi-argument packing/unpacking as
+    a primary suspect** rather than assuming the acknowledgment gate or `provide_safe()` failed. A
+    failure at build, upload, or the very first event — as opposed to a `SEQ_GAP`, `ACK_MISMATCH`,
+    or `STALL` partway through the 30 trips — is the signal that points here specifically, since
+    the gate and `provide_safe()` mechanisms only get exercised once an event is already flowing.
 
 ---
 
@@ -540,7 +578,7 @@ integration, so a failure at any point has one obvious suspect.
 | --- | --- | --- |
 | **1** | Official Blink example, unmodified — Python → STM32 | **COMPLETE 2026-08-03** — recovery verified |
 | **2** | STM32 → Python event notification | **PASS 2026-08-03** |
-| **3** | Bidirectional RouterBridge validation | **NEXT** |
+| **3** | Bidirectional RouterBridge validation | **PASS 2026-08-04** — recovery not yet exercised |
 | **4** | **Windows AI ↔ Board Python integration (B5)** | Not started — largest unknown |
 | **5** | Pixels module | Not started |
 | **6** | Buttons module | Not started |
@@ -711,6 +749,56 @@ latter has both the artifact *and* the preservation rules protecting it correct.
 
 **`baseline/` and `firmware/arduino-unoq/apps/stage2-notify-test/` are now both frozen.** Stage 3
 works on a fresh App Lab copy and a new repository path.
+
+### STAGE 3 RESULT — PASS, 2026-08-04
+
+Five attempts, two independent defects found and fixed in isolation, one variable changed per
+attempt throughout. Full detail in `feedback/issue-log.md`, CC-027 and CC-028; summarized here.
+
+| Attempt | Change under test | Result |
+| --- | --- | --- |
+| 1 | Two-argument `Bridge.notify("mcu_event", event_seq, last_ack)` / `def on_mcu_event(seq, last_ack)` | FAIL — `STALL last_seq=NONE`; no event ever reached Python |
+| 2 | Packed single-argument `notify()`/`provide()`, isolating multi-argument delivery as a variable | FAIL — identical `STALL`; ruled out multi-argument packing as the sole cause |
+| 3 | Boolean-gated readiness handshake, `start_roundtrip(uint32_t ignored)` | FAIL — `ValueError: Wrong type parameter in position: 0`, before the handler ever ran |
+| 4 | `start_roundtrip(bool start)` / `Bridge.call("start_roundtrip", True)` | FAIL at `ack_event(uint32_t seq)` — same wire-type error, one call later; readiness handshake, gate, and packed transport all confirmed working up to that point |
+| 5 | `ack_event(int32_t seq)` — signed parameter, per the `unpackable<T>()` overload rule sourced from `hideakitai/MsgPack` (CC-028) | **PASS** |
+
+Final token:
+
+```
+STAGE3_ROUNDTRIP_PASS trips=30 gaps=0 ack_rpc_ms_min=5.0 mean=6.2 max=7.4
+```
+
+**Verified by attempt 5.** The Boolean readiness handshake (`start_roundtrip`) executes correctly
+and gates the MCU's first emission — closing the attempt-1/2 stall. Packed single-argument
+`mcu_event` delivery (seq and last_ack packed into one uint32_t, 16 bits each) works. `provide_safe()`
+is proven for the first time in this project, by both `start_roundtrip` and `ack_event`. Sequence
+continuity held from 0 through 30 with zero gaps, and every event after the anchor echoed the
+previous acknowledged sequence — the acknowledgment gate itself is proven, not merely the plumbing
+around it. Thirty complete causal closures passed. Acknowledgment RPC latency: 5.0 ms min, 6.2 ms
+mean, 7.4 ms max — informational only, per the original Stage 3 criteria; not a full-system
+round-trip figure.
+
+**Export and reconciliation — DONE, 2026-08-04.** `stage3-roundtrip-test.zip` exported from App
+Lab: sha256 `119bbb4f1f65a02b1ddedd605adb11a32aaea0092123de0209db49cf9fbd2197`, 167962 bytes,
+modified 2026-08-04 13:50:14. Reconciled file-by-file against the working tree: `app.yaml`,
+`sketch/sketch.yaml`, and `python/main.py` were already byte-identical. `sketch/sketch.ino` was
+**not** — the exported file (what was actually built, uploaded, and run) is missing the two
+explanatory comment blocks the working-tree draft carried for the `int32_t` fix and the
+`start_roundtrip` rationale; the code itself — types, logic, structure — is identical. The working
+tree has been overwritten to match the export exactly, since the export is the artifact that was
+actually verified, not the annotated draft. `README.md` and `assets/docs_assets/` — inherited
+unmodified from the Blink example, never edited for Stage 3 — were absent from the working tree
+and have been added from the export. The `.zip` itself is vendored at
+`firmware/arduino-unoq/apps/stage3-roundtrip-test.zip`, sha256-confirmed byte-identical to the
+original download.
+
+**Still not done — do not treat Stage 3 as frozen.** No recovery test has been exercised. Per the
+RECOVERY RULE below, a pass observed live in App Lab is not itself a baseline — checkout, build,
+upload, verify from the committed archive is still required before this can be tagged.
+
+**What Stage 3 does not prove.** Modulino hardware, B5 (Windows application ↔ board Python
+transport), or throughput beyond the ~1 Hz gated rate exercised here.
 
 ### Baseline discipline — preserve every known-good state
 
