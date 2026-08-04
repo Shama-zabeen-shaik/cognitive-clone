@@ -687,6 +687,31 @@ callback-enqueues / loop-validates split for every later module.
 **Does not prove:** throughput limits (1 Hz is far below any plausible ceiling), the 256-byte
 boundary, coordinated round-trip behaviour (Stage 3), B5, or anything about Modulino hardware.
 
+#### Stage 2 recovery — VERIFIED 2026-08-03
+
+```
+commit  28f14f3   firmware: add verified Stage 2 RouterBridge notify test
+commit  598d18c   chore: protect vendored App Lab projects from line-ending normalisation
+tag     unoq-stage2-notify -> 598d18c
+sha256  80B70870112E01008FF04CA5C70A7DE308723D610E1B36158251FE4345173E53
+        (stage2-notify-test.zip — committed copy byte-identical to the App Lab export)
+```
+
+Imported the **committed** archive, not the live App Lab project. Build, upload, startup, notify
+delivery and blink all passed; 60 consecutive events, `STAGE2_NOTIFY_PASS consecutive=60 gaps=0`,
+clean shutdown, no errors.
+
+**The tag was created only after recovery passed** — a change of order from the baseline, which was
+tagged first. A tag is a promise that a revision is recoverable; making it before the promise is
+tested means publishing an unverified claim. Nothing was pushed, so had recovery failed the commit
+could have been amended with no tag pointing at it. Use this order for every subsequent stage.
+
+It points at `598d18c` rather than `28f14f3` because the artifact lands in the former but only the
+latter has both the artifact *and* the preservation rules protecting it correct.
+
+**`baseline/` and `firmware/arduino-unoq/apps/stage2-notify-test/` are now both frozen.** Stage 3
+works on a fresh App Lab copy and a new repository path.
+
 ### Baseline discipline — preserve every known-good state
 
 **As soon as Stage 1 passes, commit and tag it before touching anything else.**
