@@ -578,7 +578,7 @@ integration, so a failure at any point has one obvious suspect.
 | --- | --- | --- |
 | **1** | Official Blink example, unmodified — Python → STM32 | **COMPLETE 2026-08-03** — recovery verified |
 | **2** | STM32 → Python event notification | **PASS 2026-08-03** |
-| **3** | Bidirectional RouterBridge validation | **PASS 2026-08-04** — recovery not yet exercised |
+| **3** | Bidirectional RouterBridge validation | **COMPLETE 2026-08-04** — recovery verified |
 | **4** | **Windows AI ↔ Board Python integration (B5)** | Not started — largest unknown |
 | **5** | Pixels module | Not started |
 | **6** | Buttons module | Not started |
@@ -793,9 +793,28 @@ and have been added from the export. The `.zip` itself is vendored at
 `firmware/arduino-unoq/apps/stage3-roundtrip-test.zip`, sha256-confirmed byte-identical to the
 original download.
 
-**Still not done — do not treat Stage 3 as frozen.** No recovery test has been exercised. Per the
-RECOVERY RULE below, a pass observed live in App Lab is not itself a baseline — checkout, build,
-upload, verify from the committed archive is still required before this can be tagged.
+#### Stage 3 recovery — VERIFIED 2026-08-04
+
+```
+commit  762f06f   firmware: commit verified Stage 3 RouterBridge round-trip test
+tag     unoq-stage3-roundtrip -> 762f06f
+sha256  119BBB4F1F65A02B1DDEDD605ADB11A32AAEA0092123DE0209DB49CF9FBD2197
+        (stage3-roundtrip-test.zip — committed copy byte-identical to the App Lab export)
+```
+
+Imported the **committed** archive, not the live App Lab project. Build, upload, startup, the
+readiness handshake, and the full acknowledgment-gated round trip all passed: 30 causal closures,
+zero gaps, `STAGE3_ROUNDTRIP_PASS trips=30 gaps=0 ack_rpc_ms_min=5.6 mean=6.5 max=8.2`, clean
+shutdown, no errors.
+
+**Confirms, from the committed archive rather than the live App Lab project — not merely
+re-observed in the same session that originally passed:** `STAGE3_START_RPC_OK` (readiness
+handshake), sequence continuity 0 through 30, every event echoing the preceding acknowledgment,
+packed single-argument `mcu_event` delivery, both `provide_safe()` handlers (`start_roundtrip`,
+`ack_event`), and the Python-`int` → C++ `int32_t` binding fix from CC-028.
+
+**`firmware/arduino-unoq/apps/stage3-roundtrip-test/` is now frozen**, same as `baseline/` and
+`stage2-notify-test/`. Stage 4 (B5) works on a fresh path.
 
 **What Stage 3 does not prove.** Modulino hardware, B5 (Windows application ↔ board Python
 transport), or throughput beyond the ~1 Hz gated rate exercised here.

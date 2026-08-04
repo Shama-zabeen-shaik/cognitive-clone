@@ -995,6 +995,12 @@ confirm which specific wire tag Python's encoder used; no wire-level capture was
 practical rule for this project stands regardless: any C++ RouterBridge callback parameter
 receiving a plain Python integer must be declared as a signed type.
 
+**Independently reproduced 2026-08-04.** Stage 3 recovery testing — a fresh import of the
+committed `stage3-roundtrip-test.zip` into App Lab, not the same App Lab session that originally
+passed — reached `STAGE3_ROUNDTRIP_PASS trips=30 gaps=0 ack_rpc_ms_min=5.6 mean=6.5 max=8.2`. The
+`int32_t` fix is therefore not a one-off or session-specific result: it reproduces cleanly from a
+cold import, build, and upload.
+
 ---
 
 ## Open items to resolve before demo day
