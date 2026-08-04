@@ -1,6 +1,7 @@
-# Vendored baselines are recovery artifacts and must round-trip verbatim.
+# Vendored App Lab projects are recovery artifacts and must round-trip verbatim.
 # Do not normalise line endings inside them.
 baseline/** -text
+firmware/arduino-unoq/apps/** -text
 
 # Export archives are binary and must never be altered.
 *.zip binary
