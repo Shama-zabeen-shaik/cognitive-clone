@@ -118,7 +118,9 @@ class BluetoothBridge:
     def _serve(self) -> None:
         try:
             server = socket.socket(_AF_BTH, socket.SOCK_STREAM, _BTPROTO_RFCOMM)
-            server.bind(("", RFCOMM_CHANNEL))
+            # Windows AF_BTH requires a MAC-format address; "00:00:00:00:00:00"
+            # means "bind to any local Bluetooth adapter".
+            server.bind(("00:00:00:00:00:00", RFCOMM_CHANNEL))
             server.listen(1)
             self._server_socket = server
             logger.info(
