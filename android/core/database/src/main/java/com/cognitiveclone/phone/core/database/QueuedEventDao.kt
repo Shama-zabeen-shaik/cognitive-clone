@@ -60,6 +60,16 @@ abstract class QueuedEventDao {
     abstract suspend fun all(): List<QueuedEventEntity>
 
     /**
+     * Deletes every row in the queue (Diagnostics screen's "Clear queue"
+     * control / Module 12's data-management operations). Unlike
+     * [deleteAckedOlderThan]/[deleteDeadLetterOlderThan] this is an
+     * unconditional wipe -- callers are expected to gate it behind a
+     * confirmation dialog since it discards PENDING/SENT rows too.
+     */
+    @Query("DELETE FROM queued_events")
+    abstract suspend fun clearAll()
+
+    /**
      * Enqueue [entity], deduplicating on [QueuedEventEntity.eventId] and
      * enforcing [MAX_QUEUE_SIZE] active (PENDING/SENT) rows. When the queue
      * is full, the single oldest active row (by sequenceNumber) is marked

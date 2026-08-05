@@ -202,4 +202,21 @@ class QueuedEventDaoTest {
     fun `production default queue cap is 5000`() {
         assertEquals(5000, QueuedEventDao.MAX_QUEUE_SIZE)
     }
+
+    @Test
+    fun `clearAll removes every row regardless of status`() = runTest {
+        dao.enqueue(entity("e1", 1))
+        dao.enqueue(entity("e2", 2))
+        dao.markAcked("e2")
+        dao.enqueue(entity("e3", 3))
+        dao.markDeadLetter("e3")
+
+        dao.clearAll()
+
+        assertEquals(0, dao.totalCount())
+        assertEquals(0, dao.activeCount())
+        assertNull(dao.findById("e1"))
+        assertNull(dao.findById("e2"))
+        assertNull(dao.findById("e3"))
+    }
 }
