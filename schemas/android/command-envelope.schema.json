@@ -1,0 +1,32 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://cognitive-clone.local/schemas/android/command-envelope.schema.json",
+  "title": "AndroidCommandEnvelope",
+  "description": "Intervention command pushed from the laptop to the Android phone over WS /api/v1/devices/phone/ws (frame type \"command\"). schemaVersion 1.0.",
+  "type": "object",
+  "properties": {
+    "type": { "const": "command" },
+    "schemaVersion": { "type": "string", "const": "1.0" },
+    "commandId": { "type": "string", "format": "uuid" },
+    "commandType": {
+      "type": "string",
+      "enum": [
+        "SHOW_NUDGE",
+        "START_BREATHING",
+        "START_FOCUS_MODE",
+        "START_RECOVERY_MODE",
+        "REQUEST_CHECKIN",
+        "VIBRATE_PATTERN",
+        "OPEN_COGNITIVE_TIMELINE",
+        "CANCEL_INTERVENTION",
+        "UPDATE_CONFIGURATION",
+        "PING"
+      ]
+    },
+    "timestamp": { "type": "string", "format": "date-time" },
+    "targetDeviceId": { "type": "string" },
+    "payload": { "type": "object" }
+  },
+  "required": ["type", "commandId", "commandType", "timestamp", "targetDeviceId"],
+  "additionalProperties": false
+}

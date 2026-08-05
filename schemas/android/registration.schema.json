@@ -1,0 +1,51 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://cognitive-clone.local/schemas/android/registration.schema.json",
+  "title": "AndroidRegistration",
+  "description": "First frame the phone sends after opening WS /api/v1/devices/phone/ws (frame type \"register\"). Server responds with a registration_ack carrying sessionId/sessionToken, or accepted=false + reason on failure (e.g. invalid_pairing_token).",
+  "type": "object",
+  "properties": {
+    "type": { "const": "register" },
+    "schemaVersion": { "type": "string", "const": "1.0" },
+    "deviceId": { "type": "string" },
+    "deviceName": { "type": "string" },
+    "manufacturer": { "type": "string" },
+    "model": { "type": "string" },
+    "androidVersion": { "type": "string" },
+    "appVersion": { "type": "string" },
+    "abi": { "type": "string" },
+    "connectionMode": { "type": "string", "enum": ["usb_adb", "wifi"] },
+    "pairingToken": {
+      "type": "string",
+      "description": "Shared secret from GET /api/v1/devices/pairing-token (development only) or provisioned via scripts/setup_android.*."
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "state": {
+            "type": "string",
+            "enum": [
+              "unsupported",
+              "permission_denied",
+              "disabled",
+              "temporarily_unavailable",
+              "failed",
+              "operational",
+              "not_yet_validated_on_physical_device"
+            ]
+          },
+          "required_user_action": { "type": ["string", "null"] }
+        },
+        "required": ["name", "state"]
+      }
+    }
+  },
+  "required": [
+    "type", "deviceId", "deviceName", "manufacturer", "model", "androidVersion",
+    "appVersion", "abi", "connectionMode", "pairingToken"
+  ],
+  "additionalProperties": false
+}

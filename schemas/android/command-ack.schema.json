@@ -1,0 +1,18 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://cognitive-clone.local/schemas/android/command-ack.schema.json",
+  "title": "AndroidCommandAck",
+  "description": "Phone's acknowledgement of a command envelope (frame type \"command_ack\"), sent back over the same WS connection.",
+  "type": "object",
+  "properties": {
+    "type": { "const": "command_ack" },
+    "commandId": { "type": "string", "format": "uuid" },
+    "status": {
+      "type": "string",
+      "enum": ["ACCEPTED", "REJECTED", "STARTED", "COMPLETED", "CANCELLED", "FAILED", "TIMED_OUT"]
+    },
+    "detail": { "type": ["string", "null"] }
+  },
+  "required": ["type", "commandId", "status"],
+  "additionalProperties": false
+}
