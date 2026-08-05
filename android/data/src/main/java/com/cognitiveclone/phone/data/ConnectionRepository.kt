@@ -162,9 +162,15 @@ class ConnectionRepository @Inject constructor(
     /**
      * Convenience entry point for `domain.RegisterDevice`: assembles
      * [DeviceIdentity] from `android.os.Build` + the persistent device id,
-     * fetches a fresh pairing token from the dev-only REST endpoint, then
-     * opens the session via [connect]. [capabilities] should come from
-     * `core.permissions.CapabilityManager`'s current snapshot.
+     * then opens the session via [connect].
+     *
+     * **Bluetooth mode**: skips the HTTP pairing-token fetch entirely —
+     * the OS-level Bluetooth pairing already authenticates the connection,
+     * so we use the well-known [BLUETOOTH_PAIRING_TOKEN] that the server
+     * accepts for `connection_mode = bluetooth`.
+     *
+     * **USB/WiFi mode**: fetches a fresh pairing token from the dev-only
+     * REST endpoint (`GET /api/v1/devices/pairing-token`).
      */
     suspend fun registerAndConnect(appVersion: String, capabilities: List<ProtocolCapability>): AppResult<Unit> {
         val profile = connectionProfileStore.profile.first()
@@ -177,13 +183,19 @@ class ConnectionRepository @Inject constructor(
             appVersion = appVersion,
             abi = Build.SUPPORTED_ABIS?.firstOrNull() ?: "unknown",
         )
-        return when (val tokenResult = pairingTokenClient.fetchPairingToken(profile.restBaseUrl())) {
-            is AppResult.Success -> {
-                connect(identity, tokenResult.value, capabilities)
-                AppResult.success(Unit)
+
+        val pairingToken = if (profile.mode == ConnectionMode.BLUETOOTH) {
+            // Bluetooth pairing is authenticated at the OS level; no HTTP call needed.
+            BLUETOOTH_PAIRING_TOKEN
+        } else {
+            when (val tokenResult = pairingTokenClient.fetchPairingToken(profile.restBaseUrl())) {
+                is AppResult.Success -> tokenResult.value
+                is AppResult.Failure -> return tokenResult
             }
-            is AppResult.Failure -> tokenResult
         }
+
+        connect(identity, pairingToken, capabilities)
+        return AppResult.success(Unit)
     }
 
     /**
@@ -375,5 +387,13 @@ class ConnectionRepository @Inject constructor(
     companion object {
         private const val HEARTBEAT_INTERVAL_MS = 30_000L
         private const val EVENT_BATCH_SIZE = 50
+
+        /**
+         * Well-known pairing token used for Bluetooth RFCOMM connections.
+         * The OS-level Bluetooth pairing already authenticates the device,
+         * so this token is just a protocol formality. Must match
+         * `BLUETOOTH_PAIRING_TOKEN` in `device_channel.py` on the laptop.
+         */
+        const val BLUETOOTH_PAIRING_TOKEN = "bluetooth-rfcomm-trusted"
     }
 }

@@ -104,8 +104,17 @@ class PhoneDeviceChannel:
     def connected(self) -> bool:
         return self._socket is not None
 
-    async def handle_registration(self, ws: WebSocket, registration: PhoneRegistration) -> RegistrationAck:
-        if not secrets.compare_digest(registration.pairing_token, get_pairing_token()):
+    async def handle_registration(self, ws, registration: PhoneRegistration) -> RegistrationAck:
+        # Bluetooth connections use a well-known token — OS-level BT pairing
+        # already authenticates the device, so we accept the fixed token
+        # without comparing it to the server's per-process pairing token.
+        from app.schemas.device_protocol import ConnectionMode as CM
+        if registration.connection_mode == CM.bluetooth:
+            token_ok = registration.pairing_token == "bluetooth-rfcomm-trusted"
+        else:
+            token_ok = secrets.compare_digest(registration.pairing_token, get_pairing_token())
+
+        if not token_ok:
             logger.warning("Phone registration rejected: pairing token mismatch (device_id=%s)", registration.device_id)
             return RegistrationAck(accepted=False, reason="invalid_pairing_token")
 
