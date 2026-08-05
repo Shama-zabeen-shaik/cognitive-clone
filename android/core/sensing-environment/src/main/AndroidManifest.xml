@@ -1,0 +1,30 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Module 6 (semantic location): coarse, battery-conscious FusedLocationProviderClient reads. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
+    <!-- Module 7 (device context): network type + Wi-Fi radio state, both normal/install-time. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Needed on API 31+ to read connected Bluetooth audio devices via AudioManager.getDevices(). -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <!--
+      Module 5 (notification load): a library <application> block containing only the
+      NotificationListenerService declaration. Gradle's manifest merger combines this with the
+      app module's own <application> at build time; this is the standard, correct pattern for
+      an Android library that ships a Service, not a violation of "no <application> block".
+    -->
+    <application>
+        <service
+            android:name=".notifications.CognitiveCloneNotificationListenerService"
+            android:exported="true"
+            android:label="Cognitive Clone Notification Access"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

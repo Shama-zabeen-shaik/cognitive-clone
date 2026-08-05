@@ -1,0 +1,37 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Module 2 (activity/mobility): gated behind CapabilityNames.ACTIVITY_RECOGNITION;
+         only became a runtime permission on API 29, see AndroidCapabilitySource. -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+
+    <!-- Module 4 (app usage): Usage Access is a special access granted via
+         Settings (AppOpsManager-checked), not a normal runtime permission;
+         it cannot be requested through the standard permission dialog, so
+         ProtectedPermissions is expected here. -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+
+    <!-- Module 3 (screen/interaction rhythm) needs no manifest permission:
+         ACTION_SCREEN_ON / ACTION_SCREEN_OFF / ACTION_USER_PRESENT are
+         broadcast to every app, and (being among the handful of actions the
+         system refuses to deliver to a manifest-declared receiver) are
+         registered at runtime in RealScreenInteractionProvider instead.
+
+         What IS required here: on API 26-32, androidx.core's
+         ContextCompat.registerReceiver(..., RECEIVER_NOT_EXPORTED) emulates
+         the (API 33+ native) not-exported flag by registering with a
+         self-signature-protected permission; androidx.core does not
+         declare that permission itself, the consuming manifest must. Without
+         this, registerReceiver throws at runtime with "Permission
+         <id>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION is required by your
+         application to receive broadcasts, please add it to your manifest"
+         (confirmed via this module's own Robolectric test). Declaring it
+         here means every consumer of this module gets it automatically
+         through manifest merging, with ${applicationId} resolved to that
+         consumer's real package name. -->
+    <permission
+        android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+        android:protectionLevel="signature" />
+</manifest>

@@ -1,0 +1,32 @@
+import { HashRouter, Route, Routes } from "react-router-dom";
+import { Nav } from "./components/Nav";
+import { InterventionOutcomes } from "./pages/InterventionOutcomes";
+import { LiveState } from "./pages/LiveState";
+import { MlTraining } from "./pages/MlTraining";
+import { ModelRegistry } from "./pages/ModelRegistry";
+import { PhoneDevice } from "./pages/PhoneDevice";
+import { PrivacyLimitations } from "./pages/PrivacyLimitations";
+import { SignalExplorer } from "./pages/SignalExplorer";
+import { SystemStatus } from "./pages/SystemStatus";
+
+export function App() {
+  return (
+    <HashRouter>
+      <div className="app-shell">
+        <Nav />
+        <main className="app-main">
+          <Routes>
+            <Route path="/" element={<LiveState />} />
+            <Route path="/signals" element={<SignalExplorer />} />
+            <Route path="/training" element={<MlTraining />} />
+            <Route path="/registry" element={<ModelRegistry />} />
+            <Route path="/interventions" element={<InterventionOutcomes />} />
+            <Route path="/system" element={<SystemStatus />} />
+            <Route path="/phone" element={<PhoneDevice />} />
+            <Route path="/privacy" element={<PrivacyLimitations />} />
+          </Routes>
+        </main>
+      </div>
+    </HashRouter>
+  );
+}

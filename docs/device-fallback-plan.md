@@ -9,7 +9,7 @@ demo time. This directly maps to the `mock/` folders under `apps/`.
 | Device | If unavailable... | Mock data source |
 |--------|--------------------|-------------------|
 | Snapdragon X Elite laptop | N/A — this is the control surface; no fallback | N/A |
-| Samsung Galaxy S25 Ultra (phone companion) | Fall back to the web companion in a browser tab on the laptop | `apps/phone-companion/web-fallback/` |
+| Samsung Galaxy S25 Ultra (phone companion) | Replay via the simulated phone client over the same WebSocket protocol a real phone uses — see [`demo-phone-flow.md`](demo-phone-flow.md) | `scripts/simulate_phone_client.py` (supersedes the earlier "web companion fallback" plan below now that a native Android app exists — see [`device-integration.md`](device-integration.md) §2) |
 | WRD6100 watch | Replay synthetic watch stream | `apps/watch-ingestion/mock/`, `shared/sample-data/synthetic_watch_stream.csv` |
 | RB3 Gen 2 Vision Kit | Replay synthetic context frames | `apps/rb3-vision-context/mock/`, `shared/sample-data/synthetic_rb3_context.csv` |
 | Arduino UNO Q | Simulate intervention dispatch in a UI panel instead of on physical hardware | TBD — software simulator, see `firmware/arduino-unoq/README.md` |

@@ -17,12 +17,27 @@ TBD where not yet confirmed against the actual device SDK.
 
 ## 2. Samsung Galaxy S25 Ultra (phone companion)
 
-- **Role:** User check-ins, notification-pressure simulation, intervention
-  display.
-- **Integration path:** Prefer a web companion (browser-based) over a native
-  APK unless a native capability proves necessary.
-- **Transport:** TBD — likely WebSocket to the laptop hub over local network.
-- **Status:** TBD — verify against device SDK / browser capability set.
+- **Role:** Personal behavior and context module — activity/mobility,
+  screen/interaction rhythm, app-usage and notification-load summaries,
+  device context, optional semantic location; presents check-ins and
+  interventions (nudges, breathing, focus/recovery mode).
+- **Integration path:** **Native Android app** (Kotlin/Jetpack Compose,
+  `android/`) — supersedes the earlier "prefer a web companion" note above.
+  The behavioral signals this device is responsible for
+  (`UsageStatsManager`, `NotificationListenerService`,
+  Activity Recognition Transition API, foreground-service sensing) are not
+  reachable from a browser sandbox, so a native APK is required, not just
+  preferred. See
+  [`docs/android-module-architecture.md`](android-module-architecture.md).
+- **Transport:** WebSocket to the laptop's *existing* backend, not a
+  separate hub — `ws://<host>:8420/api/v1/devices/phone/ws` (USB/ADB reverse
+  by default, Wi-Fi as an alternate mode). Full frame-level contract in
+  [`docs/protocol/android-device-protocol.md`](protocol/android-device-protocol.md).
+- **Status:** In progress on `feature/cognitive-clone-phone` — protocol
+  layer and backend integration implemented and tested; see
+  [`docs/android-real-device-validation.md`](android-real-device-validation.md)
+  for what's verified so far vs. deferred until a physical phone is
+  connected.
 
 ## 3. WRD6100 SKU1 DVT1.1 watch
 
