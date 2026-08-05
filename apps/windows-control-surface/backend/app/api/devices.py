@@ -70,6 +70,10 @@ async def phone_ws(websocket: WebSocket) -> None:
         logger.exception("Invalid frame from phone websocket; closing connection")
         with contextlib.suppress(Exception):
             await websocket.close(code=4400)
+    except Exception:
+        logger.exception("Unhandled error in phone websocket handler; closing connection")
+        with contextlib.suppress(Exception):
+            await websocket.close(code=1011)
     finally:
         if registered:
             await channel.disconnect(websocket)
