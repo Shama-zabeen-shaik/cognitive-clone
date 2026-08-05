@@ -9,16 +9,20 @@ import androidx.room.Query
 
 /**
  * Local history of check-in submissions (`checkin.submitted` events).
- * Full check-in UI/flow is a later pass (feature-checkin, out of scope for
- * this foundation pass) — this schema exists now so `core/database` is the
- * single source of truth for local persistence going forward.
+ * [focus]/[energy]/[overload] store [com.cognitiveclone.phone.core.model.domain.FocusLevel]
+ * /[com.cognitiveclone.phone.core.model.domain.EnergyLevel]/
+ * [com.cognitiveclone.phone.core.model.domain.OverloadLevel] names. [note] is
+ * local-only (see [com.cognitiveclone.phone.core.model.domain.CheckInInput]'s
+ * doc comment) -- never included in the outgoing event payload.
  */
 @Entity(tableName = "checkin_records")
 data class CheckInRecordEntity(
     @PrimaryKey val checkInId: String,
     val submittedAtEpochMs: Long,
-    val moodScore: Int? = null,
-    val extraJson: String? = null,
+    val focus: String,
+    val energy: String,
+    val overload: String,
+    val note: String? = null,
     val synced: Boolean = false,
 )
 

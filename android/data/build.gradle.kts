@@ -40,6 +40,10 @@ dependencies {
     // `domain` need those types on their own compile classpath too.
     api(project(":core:database"))
     api(libs.kotlinx.serialization.json)
+    // api: SessionFeatureAggregatorHolder.current() returns
+    // CognitiveFeatureAggregator directly, so downstream modules calling it
+    // need core:features types on their own classpath too.
+    api(project(":core:features"))
 
     implementation(project(":core:model"))
     implementation(project(":core:network"))

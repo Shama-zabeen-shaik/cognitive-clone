@@ -21,6 +21,10 @@ object DatabaseModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): CognitiveCloneDatabase =
         Room.databaseBuilder(context, CognitiveCloneDatabase::class.java, CognitiveCloneDatabase.DATABASE_NAME)
+            // Pre-release app, no real user data to preserve yet -- destructive
+            // migration is an acceptable simplification for now. Replace with a
+            // real Migration before this ships with actual installs to upgrade.
+            .fallbackToDestructiveMigration(dropAllTables = true)
             .build()
 
     @Provides

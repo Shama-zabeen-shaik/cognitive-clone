@@ -81,6 +81,7 @@ class ConnectionRepositoryLiveSocketTest {
             secureTokenStore = InMemorySecureTokenStore(),
             queuedEventDao = queuedEventDao,
             eventQueueRepository = EventQueueRepository(queuedEventDao, com.cognitiveclone.phone.data.SequenceNumberProvider(context)),
+            sessionFeatureAggregatorHolder = SessionFeatureAggregatorHolder(),
             pairingTokenClient = PairingTokenClient(okHttpClient),
             dispatcherProvider = DefaultDispatcherProvider(),
         )

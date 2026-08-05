@@ -62,6 +62,7 @@ class ConnectionRepository @Inject constructor(
     private val secureTokenStore: SecureTokenStore,
     private val queuedEventDao: QueuedEventDao,
     private val eventQueueRepository: EventQueueRepository,
+    private val sessionFeatureAggregatorHolder: SessionFeatureAggregatorHolder,
     private val pairingTokenClient: PairingTokenClient,
     private val dispatcherProvider: DispatcherProvider,
 ) {
@@ -105,6 +106,7 @@ class ConnectionRepository @Inject constructor(
                 lastError = null,
             )
         }
+        sessionFeatureAggregatorHolder.startSessionIfNeeded(nowEpochMs)
     }
 
     fun onRegistrationRejected(reason: String?) {
@@ -305,6 +307,7 @@ class ConnectionRepository @Inject constructor(
         sessionJob = null
         webSocketClient.close()
         onDisconnected()
+        sessionFeatureAggregatorHolder.endSession()
     }
 
     private suspend fun handleInboundFrame(frame: InboundFrame) {

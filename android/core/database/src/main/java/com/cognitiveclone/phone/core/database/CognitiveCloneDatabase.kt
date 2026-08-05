@@ -19,7 +19,7 @@ class QueuedEventStatusConverter {
         CheckInRecordEntity::class,
         InterventionRecordEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(QueuedEventStatusConverter::class)

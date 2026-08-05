@@ -63,6 +63,7 @@ class ConnectionRepositoryTest {
                 queuedEventDao,
                 SequenceNumberProvider(ApplicationProvider.getApplicationContext()),
             ),
+            sessionFeatureAggregatorHolder = SessionFeatureAggregatorHolder(),
             pairingTokenClient = com.cognitiveclone.phone.core.network.PairingTokenClient(OkHttpClient.Builder().build()),
             dispatcherProvider = DefaultDispatcherProvider(),
         )
