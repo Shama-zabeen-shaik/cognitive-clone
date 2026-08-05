@@ -1,0 +1,81 @@
+# Training configuration — Seventh Sense
+# Versioned so training runs are reproducible from the model registry entry
+# that records which config (by content hash) produced a given model.
+
+schema_version: "1.0.0"
+
+window:
+  size_seconds: 60
+  stride_seconds: 30
+  aggregations: [mean, std, min, max, median, latest, slope, pct_above_threshold, missing_ratio]
+  # threshold used by pct_above_threshold, per field group where meaningful;
+  # fields not listed here skip that aggregation.
+  pct_above_threshold_by_field:
+    too_close_ratio: 0.5
+    idle_ratio: 0.5
+    context_switch_rate: 5.0
+
+split:
+  default_strategy: group_by_participant
+  strategies_available: [group_by_participant, group_by_session, chronological_session, leave_one_participant_out]
+  test_size: 0.25
+  random_seed: 42
+
+targets:
+  - name: overload_binary
+    label_column: overload_label
+  - name: fatigue_binary
+    label_column: fatigue_label
+  - name: focus_decline_binary
+    label_column: focus_decline_label
+
+models:
+  logistic_regression:
+    enabled: true
+    params:
+      max_iter: 1000
+      class_weight: balanced
+      C: 1.0
+  random_forest:
+    enabled: true
+    params:
+      n_estimators: 200
+      max_depth: 8
+      min_samples_leaf: 5
+      class_weight: balanced
+      random_state: 42
+  xgboost:
+    enabled: true
+    params:
+      n_estimators: 200
+      max_depth: 4
+      learning_rate: 0.1
+      subsample: 0.8
+      colsample_bytree: 0.8
+      eval_metric: logloss
+    # XGBoost is only promoted over the best of LR/RF in the comparison table
+    # if it improves validation PR-AUC by at least this much (see
+    # docs/ml-workflow.md, "Algorithms").
+    promotion_min_pr_auc_gain: 0.01
+
+calibration:
+  method: isotonic
+  cv_folds: 3
+
+dashboard_score_fusion:
+  # Continuous 0-100 dashboard scores are derived from calibrated model
+  # probabilities via documented linear scaling plus explicit fusion weights
+  # (see docs/ml-workflow.md, "From probabilities to dashboard scores").
+  cognitive_load:
+    sources: {overload_binary: 1.0}
+  fatigue_risk:
+    sources: {fatigue_binary: 1.0}
+  focus_stability:
+    # Focus *stability* is the inverse of focus-decline probability.
+    sources: {focus_decline_binary: -1.0}
+    invert: true
+  intervention_urgency:
+    sources: {overload_binary: 0.5, fatigue_binary: 0.3, focus_decline_binary: 0.2}
+
+smoothing:
+  ema_alpha_default: 0.3
