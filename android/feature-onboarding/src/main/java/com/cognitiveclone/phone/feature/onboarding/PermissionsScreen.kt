@@ -1,6 +1,7 @@
 package com.cognitiveclone.phone.feature.onboarding
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -164,11 +165,16 @@ private fun CapabilityActionButton(capabilityName: String, onRefresh: () -> Unit
         CapabilityNames.BATTERY_OPTIMIZATION_EXEMPT -> {
             Button(
                 onClick = {
-                    val intent = Intent(
-                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                        Uri.parse("package:${context.packageName}"),
-                    )
-                    context.startActivity(intent)
+                    try {
+                        context.startActivity(
+                            Intent(
+                                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                Uri.parse("package:${context.packageName}"),
+                            ),
+                        )
+                    } catch (_: ActivityNotFoundException) {
+                        context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    }
                 },
             ) {
                 Text("Request Exemption")

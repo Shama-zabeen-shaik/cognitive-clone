@@ -42,6 +42,8 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
     onStartSensingRequested: () -> Unit = {},
     onStopSensingRequested: () -> Unit = {},
+    onOpenPermissions: () -> Unit = {},
+    onOpenDiagnostics: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -72,6 +74,24 @@ fun SettingsScreen(
         ) {
             item {
                 Text(text = "Settings", style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    text = "Your signals, your boundaries, your control.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                HorizontalDivider()
+            }
+
+            item {
+                Text(text = "Trust & diagnostics", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = "Review access, connection health and exactly what stays on this phone.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onOpenPermissions) { Text("Permissions") }
+                    OutlinedButton(onClick = onOpenDiagnostics) { Text("Diagnostics") }
+                }
                 HorizontalDivider()
             }
 
@@ -150,7 +170,7 @@ fun SettingsScreen(
             item {
                 Text(text = "Privacy", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    text = "Cognitive Clone collects behavior/environment signals (see the six toggles above) " +
+                    text = "Seventh Sense collects behavior/environment signals (see the six toggles above) " +
                         "to estimate focus, energy, and overload -- never raw notification/message content. " +
                         "Full details are in the onboarding flow's privacy explanation.",
                     style = MaterialTheme.typography.bodySmall,

@@ -24,7 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /**
  * Onboarding/consent screen (Module 14 "Onboarding"): explains what
- * Cognitive Clone is, what this phone contributes, what is never collected,
+ * Seventh Sense is, what this phone contributes, what is never collected,
  * and lets the user set per-signal consent toggles before continuing.
  *
  * Navigation is not owned by this module — [onOnboardingComplete] is invoked
@@ -48,14 +48,14 @@ fun OnboardingScreen(
         ) {
             item {
                 Text(
-                    text = "Welcome to Cognitive Clone",
+                    text = "Welcome to Seventh Sense",
                     style = MaterialTheme.typography.headlineMedium,
                     modifier = Modifier.padding(top = 16.dp),
                 )
             }
             item {
                 Text(
-                    text = "Cognitive Clone is a distributed, privacy-first system that builds a " +
+                    text = "Seventh Sense is a distributed, privacy-first system that builds a " +
                         "personalized cognitive-state model across your Snapdragon devices. This " +
                         "phone contributes signals derived from your day-to-day device usage — " +
                         "never raw content.",

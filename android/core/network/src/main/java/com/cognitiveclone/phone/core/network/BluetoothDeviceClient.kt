@@ -36,7 +36,7 @@ import javax.inject.Singleton
  *
  * Wire protocol is identical to the WebSocket channel: newline-delimited
  * JSON frames (one frame per line), same types as
- * `schemas/android/*.schema.json`. This means [ConnectionRepository] can
+ * the JSON schemas under `schemas/android`. This means [ConnectionRepository] can
  * switch transports without touching any protocol logic.
  *
  * **Permissions required** (declared in `app/AndroidManifest.xml`):

@@ -40,8 +40,8 @@ fun FocusModeScreen(
     SimpleInterventionContent(
         commandId = commandId,
         title = "Focus Mode",
-        description = "Cognitive Clone is applying its Focus Mode application setting. This changes behavior " +
-            "within the Cognitive Clone app only -- it is not an Android system feature and does not disable " +
+        description = "Seventh Sense is applying its Focus Mode application setting. This changes behavior " +
+            "within the Seventh Sense app only -- it is not an Android system feature and does not disable " +
             "notifications, apps, or any OS-level function.",
         onDone = onDone,
         viewModel = viewModel,
@@ -57,8 +57,8 @@ fun RecoveryModeScreen(
     SimpleInterventionContent(
         commandId = commandId,
         title = "Recovery Mode",
-        description = "Cognitive Clone is applying its Recovery Mode application setting, suggested after a " +
-            "period of high cognitive load. This changes behavior within the Cognitive Clone app only -- it is " +
+        description = "Seventh Sense is applying its Recovery Mode application setting, suggested after a " +
+            "period of high cognitive load. This changes behavior within the Seventh Sense app only -- it is " +
             "not an Android system feature.",
         onDone = onDone,
         viewModel = viewModel,

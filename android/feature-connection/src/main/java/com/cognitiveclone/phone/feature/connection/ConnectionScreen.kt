@@ -48,9 +48,12 @@ fun ConnectionScreen(viewModel: ConnectionViewModel = hiltViewModel()) {
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val pairedDevices by viewModel.pairedBluetoothDevices.collectAsStateWithLifecycle()
 
-    // Refresh paired devices whenever the screen is first composed.
-    LaunchedEffect(Unit) {
-        viewModel.refreshPairedDevices()
+    // Bluetooth device enumeration requires BLUETOOTH_CONNECT on modern
+    // Android. Do not touch that API for the default USB/Wi-Fi modes.
+    LaunchedEffect(profile.mode) {
+        if (profile.mode == ConnectionMode.BLUETOOTH) {
+            viewModel.refreshPairedDevices()
+        }
     }
 
     Scaffold { paddingValues ->
@@ -62,7 +65,12 @@ fun ConnectionScreen(viewModel: ConnectionViewModel = hiltViewModel()) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item {
-                Text(text = "Cognitive Clone", style = MaterialTheme.typography.headlineMedium)
+                Text(text = "Your devices", style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    text = "Private connections, coordinated quietly.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Text(text = "Status: ${state.status}")
                 Text(text = "Mode: ${modeLabel(state.connectionMode)}")
             }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Development transport only: adb reverse exposes the laptop backend
+         at 127.0.0.1 on the phone. Release builds remain cleartext-disabled
+         and must use an authenticated wss:// endpoint. -->
+    <application android:usesCleartextTraffic="true" />
+</manifest>

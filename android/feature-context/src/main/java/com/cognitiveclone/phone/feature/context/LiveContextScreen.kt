@@ -1,5 +1,6 @@
 package com.cognitiveclone.phone.feature.context
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -48,29 +49,72 @@ private fun LiveContextContent(state: LiveContextUiState) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(text = "Live Context", style = MaterialTheme.typography.headlineMedium)
-            DataSourceBadge(state.dataSourceLabel)
+            Text(
+                text = "YOUR PRIVATE CONSTELLATION",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+            Text(text = "Your day, understood quietly.", style = MaterialTheme.typography.headlineLarge)
+            Text(
+                text = "A live view of the signals your phone derives locally—never your private content.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
-            SectionCard(title = "Session") {
-                LabeledRow("Connection", state.connectionStatus.displayName())
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                ) {
+                    DataSourceBadge(state.dataSourceLabel)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "PRESENT MOMENT",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.62f),
+                        )
+                        Text(
+                            text = state.connectionStatus.displayName(),
+                            style = MaterialTheme.typography.headlineMedium,
+                        )
+                        Text(
+                            text = "Your phone is contributing context to Seventh Sense.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.72f),
+                        )
+                    }
+                }
             }
 
-            SectionCard(title = "Activity") {
-                LabeledRow("Type", state.activityType.name.lowercase().replaceFirstChar { it.uppercase() })
-                LabeledRow("Confidence", "${state.activityConfidencePercent}%")
+            Text(text = "Right now", style = MaterialTheme.typography.titleLarge)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                MetricCard(
+                    label = "ACTIVITY",
+                    value = state.activityType.name.lowercase().replaceFirstChar { it.uppercase() },
+                    detail = "${state.activityConfidencePercent}% confidence",
+                    modifier = Modifier.weight(1f),
+                )
+                MetricCard(
+                    label = "PLACE",
+                    value = LiveContextFormatting.placeDisplayLabel(state.placeType, state.placeLabel),
+                    detail = "Semantic only",
+                    modifier = Modifier.weight(1f),
+                )
             }
 
-            SectionCard(title = "Place") {
-                LabeledRow("Semantic place", LiveContextFormatting.placeDisplayLabel(state.placeType, state.placeLabel))
-            }
-
-            SectionCard(title = "Interaction & notifications") {
+            SectionCard(title = "Attention rhythm") {
                 LabeledRow("Interaction rate", "%.1f/min".format(state.interactionRatePerMinute))
                 LabeledRow("Notification load", state.notificationLoadLevel.name.lowercase().replaceFirstChar { it.uppercase() })
                 LabeledRow("Notification burst score", LiveContextFormatting.formatScore(state.notificationBurstScore))
-            }
-
-            SectionCard(title = "Cognitive-feature scores (5 min)") {
                 LabeledRow("App switching", LiveContextFormatting.formatScore(state.appSwitchingScore))
                 LabeledRow("Phone engagement", LiveContextFormatting.formatScore(state.phoneEngagementScore))
             }
@@ -100,10 +144,34 @@ private fun DataSourceBadge(label: String) {
         shape = MaterialTheme.shapes.small,
     ) {
         Text(
-            text = "Data source: $label",
+            text = "LIVE · $label",
             style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
         )
+    }
+}
+
+@Composable
+private fun MetricCard(
+    label: String,
+    value: String,
+    detail: String,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+            Text(value, style = MaterialTheme.typography.titleLarge)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -111,9 +179,10 @@ private fun DataSourceBadge(label: String) {
 private fun SectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(text = title, style = MaterialTheme.typography.titleMedium)
             content()
         }
@@ -126,7 +195,7 @@ private fun LabeledRow(label: String, value: String) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(text = label, style = MaterialTheme.typography.bodyMedium)
-        Text(text = value, style = MaterialTheme.typography.bodyMedium)
+        Text(text = label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(text = value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
     }
 }

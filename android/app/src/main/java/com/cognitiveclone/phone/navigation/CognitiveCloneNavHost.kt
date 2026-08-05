@@ -6,13 +6,14 @@ import androidx.compose.material.icons.filled.Cable
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -61,12 +62,10 @@ object CognitiveCloneDestinations {
 private data class BottomTab(val route: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 
 private val BOTTOM_TABS = listOf(
-    BottomTab(CognitiveCloneDestinations.CONNECTION, "Connection", Icons.Filled.Cable),
-    BottomTab(CognitiveCloneDestinations.PERMISSIONS, "Permissions", Icons.Filled.Shield),
-    BottomTab(CognitiveCloneDestinations.CONTEXT, "Context", Icons.Filled.Insights),
+    BottomTab(CognitiveCloneDestinations.CONTEXT, "Today", Icons.Filled.Insights),
     BottomTab(CognitiveCloneDestinations.CHECKIN, "Check-In", Icons.Filled.CheckCircle),
-    BottomTab(CognitiveCloneDestinations.INTERVENTIONS, "Interventions", Icons.Filled.Notifications),
-    BottomTab(CognitiveCloneDestinations.DIAGNOSTICS, "Diagnostics", Icons.Filled.Security),
+    BottomTab(CognitiveCloneDestinations.INTERVENTIONS, "Restore", Icons.Filled.Notifications),
+    BottomTab(CognitiveCloneDestinations.CONNECTION, "Devices", Icons.Filled.Cable),
     BottomTab(CognitiveCloneDestinations.SETTINGS, "Settings", Icons.Filled.Settings),
 )
 
@@ -134,7 +133,7 @@ fun CognitiveCloneNavHost(
     }
 }
 
-/** The bottom-nav shell for [CognitiveCloneDestinations.MAIN] -- its own nested [NavHost] for the seven tabs. */
+/** The bottom-nav shell for [CognitiveCloneDestinations.MAIN] -- five calm, user-facing destinations. */
 @Composable
 private fun MainScaffold(
     rootNavController: NavHostController,
@@ -147,7 +146,10 @@ private fun MainScaffold(
         bottomBar = {
             val backStackEntry by tabNavController.currentBackStackEntryAsState()
             val currentRoute = backStackEntry?.destination?.route
-            NavigationBar {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ) {
                 BOTTOM_TABS.forEach { tab ->
                     NavigationBarItem(
                         selected = currentRoute == tab.route,
@@ -159,7 +161,14 @@ private fun MainScaffold(
                             }
                         },
                         icon = { Icon(tab.icon, contentDescription = tab.label) },
-                        label = { /* icon-only to fit seven tabs; label kept for contentDescription/accessibility above */ },
+                        label = { Text(tab.label) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.onPrimary,
+                            indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                            unselectedIconColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.66f),
+                            unselectedTextColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.66f),
+                        ),
                     )
                 }
             }
@@ -167,7 +176,7 @@ private fun MainScaffold(
     ) { paddingValues ->
         NavHost(
             navController = tabNavController,
-            startDestination = CognitiveCloneDestinations.CONNECTION,
+            startDestination = CognitiveCloneDestinations.CONTEXT,
             modifier = Modifier.padding(paddingValues),
         ) {
             composable(CognitiveCloneDestinations.CONNECTION) { ConnectionScreen() }
@@ -186,6 +195,8 @@ private fun MainScaffold(
                 SettingsScreen(
                     onStartSensingRequested = onStartSensingRequested,
                     onStopSensingRequested = onStopSensingRequested,
+                    onOpenPermissions = { tabNavController.navigate(CognitiveCloneDestinations.PERMISSIONS) },
+                    onOpenDiagnostics = { tabNavController.navigate(CognitiveCloneDestinations.DIAGNOSTICS) },
                 )
             }
         }

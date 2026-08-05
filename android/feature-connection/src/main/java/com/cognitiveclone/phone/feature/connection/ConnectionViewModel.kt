@@ -1,10 +1,13 @@
 package com.cognitiveclone.phone.feature.connection
 
 import android.annotation.SuppressLint
+import android.Manifest
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.cognitiveclone.phone.core.model.domain.ConnectionMode
@@ -103,6 +106,14 @@ class ConnectionViewModel @Inject constructor(
      */
     @SuppressLint("MissingPermission")
     fun refreshPairedDevices() {
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            _pairedBluetoothDevices.value = emptyList()
+            return
+        }
         val adapter = bluetoothAdapter() ?: return
         if (!adapter.isEnabled) {
             _pairedBluetoothDevices.value = emptyList()

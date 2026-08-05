@@ -40,7 +40,7 @@ data class DiagnosticsExportInput(
  * check-in note -- this can only ever emit non-sensitive metadata.
  */
 fun buildDiagnosticsExportText(input: DiagnosticsExportInput, nowEpochMs: Long): String = buildString {
-    appendLine("Cognitive Clone -- Redacted Diagnostics Export")
+    appendLine("Seventh Sense -- Redacted Diagnostics Export")
     appendLine("Generated at (epoch ms): $nowEpochMs")
     appendLine("Data source: ${input.dataSourceLabel}")
     appendLine()
