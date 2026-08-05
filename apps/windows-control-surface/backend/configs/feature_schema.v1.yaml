@@ -1,0 +1,518 @@
+# Canonical Feature Schema — Seventh Sense
+#
+# Versioned contract for the windowed, per-device-fused feature table consumed
+# by training and inference. This is a DIFFERENT layer than
+# shared/schemas/*.json (which describe raw per-device derived *event* frames
+# on the WebSocket bus, before windowing/aggregation). This schema describes
+# the *ML-ready row* produced after feature engineering has windowed and
+# aggregated those event streams (see docs/ml-workflow.md).
+#
+# role:
+#   identifier - keys a window uniquely; never used as a model input
+#   input      - candidate model feature
+#   label      - training target only; never present at inference time and
+#                never passed to a model as an input feature
+#   metadata   - descriptive, not fed to the model as a numeric feature
+#
+# availability:
+#   required - expected in every canonical row regardless of device mix
+#   optional - device-dependent; may be missing, imputed, and flagged via the
+#              *_missing ratio feature and the per-dataset feature-availability
+#              report (see app/data/validation.py)
+#
+# feature_group is used by the ML Training page to let the user pick which
+# signal groups feed a given run (e.g. train without watch data).
+
+schema_version: "1.0.0"
+
+groups:
+  identifier: {}
+  laptop: {device: laptop, always_available: true}
+  phone: {device: phone, always_available: false}
+  vision: {device: rb3_vision, always_available: false}
+  arduino: {device: arduino_unoq, always_available: false}
+  watch: {device: watch, always_available: false}
+  context: {device: derived, always_available: true}
+  intervention_feedback: {device: arduino_unoq, always_available: false}
+  label: {}
+
+fields:
+  # --- Identifiers -----------------------------------------------------
+  - name: participant_id
+    group: identifier
+    dtype: string
+    role: identifier
+    availability: required
+    description: Pseudonymous participant identifier. Never a real name.
+
+  - name: session_id
+    group: identifier
+    dtype: string
+    role: identifier
+    availability: required
+    description: Identifier for a contiguous recording session for a participant.
+
+  - name: window_start
+    group: identifier
+    dtype: datetime
+    role: identifier
+    availability: required
+    description: ISO-8601 UTC start of the aggregation window.
+
+  - name: window_end
+    group: identifier
+    dtype: datetime
+    role: identifier
+    availability: required
+    description: ISO-8601 UTC end of the aggregation window.
+
+  - name: source_mode
+    group: identifier
+    dtype: string
+    role: metadata
+    availability: required
+    allowed_values: [live, recorded, simulated]
+    description: Provenance of the underlying signals for this row.
+
+  - name: schema_version
+    group: identifier
+    dtype: string
+    role: metadata
+    availability: required
+    description: Canonical schema version this row was produced against.
+
+  # --- Laptop behavior ---------------------------------------------------
+  - name: typing_rate
+    group: laptop
+    dtype: float
+    unit: chars_per_min
+    role: input
+    availability: required
+    min: 0
+    max: 400
+    aggregatable: true
+    description: Mean typing throughput within the window.
+
+  - name: typing_error_rate
+    group: laptop
+    dtype: float
+    unit: ratio
+    role: input
+    availability: required
+    min: 0
+    max: 1
+    aggregatable: true
+    description: Backspace/correction keystrokes as a ratio of total keystrokes.
+
+  - name: mouse_distance
+    group: laptop
+    dtype: float
+    unit: px
+    role: input
+    availability: required
+    min: 0
+    max: 500000
+    aggregatable: true
+    description: Cumulative mouse cursor travel distance within the window.
+
+  - name: mouse_click_count
+    group: laptop
+    dtype: int
+    unit: count
+    role: input
+    availability: required
+    min: 0
+    max: 5000
+    aggregatable: true
+    description: Mouse click count within the window.
+
+  - name: idle_ratio
+    group: laptop
+    dtype: float
+    unit: ratio
+    role: input
+    availability: required
+    min: 0
+    max: 1
+    aggregatable: true
+    description: Fraction of the window with no keyboard/mouse activity.
+
+  - name: application_switch_count
+    group: laptop
+    dtype: int
+    unit: count
+    role: input
+    availability: required
+    min: 0
+    max: 500
+    aggregatable: true
+    description: Number of foreground-application switches within the window.
+
+  - name: context_switch_rate
+    group: laptop
+    dtype: float
+    unit: per_min
+    role: input
+    availability: required
+    min: 0
+    max: 60
+    aggregatable: true
+    description: Application/context switches per minute.
+
+  - name: continuous_work_minutes
+    group: laptop
+    dtype: float
+    unit: minutes
+    role: input
+    availability: required
+    min: 0
+    max: 720
+    aggregatable: true
+    description: Minutes of continuous active work leading into this window.
+
+  - name: minutes_since_break
+    group: laptop
+    dtype: float
+    unit: minutes
+    role: input
+    availability: required
+    min: 0
+    max: 720
+    aggregatable: true
+    description: Minutes elapsed since the participant's last detected break.
+
+  # --- Phone context -------------------------------------------------------
+  - name: phone_unlock_count
+    group: phone
+    dtype: int
+    unit: count
+    role: input
+    availability: optional
+    min: 0
+    max: 200
+    aggregatable: true
+    description: Phone unlock events within the window.
+
+  - name: phone_screen_minutes
+    group: phone
+    dtype: float
+    unit: minutes
+    role: input
+    availability: optional
+    min: 0
+    max: 60
+    aggregatable: true
+    description: Minutes the phone screen was active within the window.
+
+  - name: notification_count
+    group: phone
+    dtype: int
+    unit: count
+    role: input
+    availability: optional
+    min: 0
+    max: 200
+    aggregatable: true
+    description: Notifications received within the window.
+
+  - name: notification_interaction_count
+    group: phone
+    dtype: int
+    unit: count
+    role: input
+    availability: optional
+    min: 0
+    max: 200
+    aggregatable: true
+    description: Notifications the participant interacted with within the window.
+
+  - name: phone_motion_level
+    group: phone
+    dtype: float
+    unit: unitless
+    role: input
+    availability: optional
+    min: 0
+    max: 1
+    aggregatable: true
+    description: Derived phone motion/handling intensity, unitless.
+
+  # --- Vision (RB3) --------------------------------------------------------
+  - name: person_present_ratio
+    group: vision
+    dtype: float
+    unit: ratio
+    role: input
+    availability: optional
+    min: 0
+    max: 1
+    aggregatable: true
+    description: Fraction of the window a person was detected present (no identity).
+
+  - name: slouch_score_mean
+    group: vision
+    dtype: float
+    unit: unitless
+    role: input
+    availability: optional
+    min: 0
+    max: 1
+    aggregatable: true
+    description: Mean derived slouch/posture-deviation score. Not a stress measurement.
+
+  - name: head_forward_score_mean
+    group: vision
+    dtype: float
+    unit: unitless
+    role: input
+    availability: optional
+    min: 0
+    max: 1
+    aggregatable: true
+    description: Mean derived forward-head-posture score.
+
+  - name: posture_variability
+    group: vision
+    dtype: float
+    unit: unitless
+    role: input
+    availability: optional
+    min: 0
+    max: 1
+    aggregatable: true
+    description: Variability of posture score within the window.
+
+  - name: restlessness_score
+    group: vision
+    dtype: float
+    unit: unitless
+    role: input
+    availability: optional
+    min: 0
+    max: 1
+    aggregatable: true
+    description: Derived movement/fidgeting score from vision-only features.
+
+  - name: away_from_desk_ratio
+    group: vision
+    dtype: float
+    unit: ratio
+    role: input
+    availability: optional
+    min: 0
+    max: 1
+    aggregatable: true
+    description: Fraction of the window the participant was away from the desk.
+
+  # --- Arduino UNO Q -------------------------------------------------------
+  - name: screen_distance_mean_cm
+    group: arduino
+    dtype: float
+    unit: cm
+    role: input
+    availability: optional
+    min: 0
+    max: 200
+    aggregatable: true
+    description: Mean measured screen distance within the window.
+
+  - name: screen_distance_min_cm
+    group: arduino
+    dtype: float
+    unit: cm
+    role: input
+    availability: optional
+    min: 0
+    max: 200
+    aggregatable: true
+    description: Minimum measured screen distance within the window.
+
+  - name: too_close_ratio
+    group: arduino
+    dtype: float
+    unit: ratio
+    role: input
+    availability: optional
+    min: 0
+    max: 1
+    aggregatable: true
+    description: Fraction of the window spent closer than the too-close threshold.
+
+  - name: ambient_temperature_mean_c
+    group: arduino
+    dtype: float
+    unit: celsius
+    role: input
+    availability: optional
+    min: -10
+    max: 50
+    aggregatable: true
+    description: Mean ambient temperature reading within the window.
+
+  - name: knob_self_report
+    group: arduino
+    dtype: float
+    unit: unitless_0_10
+    role: input
+    availability: optional
+    min: 0
+    max: 10
+    aggregatable: true
+    description: >-
+      Optional manual self-report dial (0-10) the participant may set on the
+      physical knob. Used as one input signal only; never copied directly
+      into overload_label/fatigue_label/focus_decline_label (see
+      docs/ml-workflow.md, "Leakage prevention").
+
+  - name: accepted_intervention
+    group: intervention_feedback
+    dtype: bool
+    role: input
+    availability: optional
+    aggregatable: false
+    description: >-
+      Whether an intervention was accepted within the window. Excluded from
+      the default training feature groups for the three classifiers because
+      it is a downstream outcome of the state estimate, not a leading signal
+      (see feature_groups.default_training_exclude below).
+
+  - name: dismissed_intervention
+    group: intervention_feedback
+    dtype: bool
+    role: input
+    availability: optional
+    aggregatable: false
+    description: Whether an intervention was dismissed within the window. Excluded by default (see accepted_intervention).
+
+  - name: helpful_feedback
+    group: intervention_feedback
+    dtype: bool
+    role: input
+    availability: optional
+    aggregatable: false
+    description: Post-intervention helpfulness feedback, if given. Excluded by default (see accepted_intervention).
+
+  # --- Watch (optional) ------------------------------------------------
+  - name: heart_rate_mean
+    group: watch
+    dtype: float
+    unit: bpm
+    role: input
+    availability: optional
+    min: 30
+    max: 220
+    aggregatable: true
+    description: Mean heart rate within the window, if a watch is worn and paired.
+
+  - name: heart_rate_delta_from_baseline
+    group: watch
+    dtype: float
+    unit: bpm
+    role: input
+    availability: optional
+    min: -100
+    max: 100
+    aggregatable: true
+    description: Heart rate deviation from the participant's rolling baseline.
+
+  - name: heart_rate_variability
+    group: watch
+    dtype: float
+    unit: ms
+    role: input
+    availability: optional
+    min: 0
+    max: 300
+    aggregatable: true
+    description: Derived HRV estimate within the window, if available.
+
+  - name: movement_level
+    group: watch
+    dtype: float
+    unit: unitless
+    role: input
+    availability: optional
+    min: 0
+    max: 1
+    aggregatable: true
+    description: Derived watch-side movement intensity.
+
+  - name: wear_detected_ratio
+    group: watch
+    dtype: float
+    unit: ratio
+    role: input
+    availability: optional
+    min: 0
+    max: 1
+    aggregatable: true
+    description: Fraction of the window the watch detected it was being worn.
+
+  # --- Context -------------------------------------------------------------
+  - name: meeting_within_15_minutes
+    group: context
+    dtype: bool
+    role: input
+    availability: optional
+    description: Whether a calendar meeting starts within 15 minutes of window_end.
+
+  - name: time_of_day_sin
+    group: context
+    dtype: float
+    role: input
+    availability: required
+    min: -1
+    max: 1
+    description: sin() cyclical encoding of time-of-day at window_end.
+
+  - name: time_of_day_cos
+    group: context
+    dtype: float
+    role: input
+    availability: required
+    min: -1
+    max: 1
+    description: cos() cyclical encoding of time-of-day at window_end.
+
+  - name: workload_duration_minutes
+    group: context
+    dtype: float
+    unit: minutes
+    role: input
+    availability: required
+    min: 0
+    max: 1440
+    description: Minutes elapsed since the start of the current work session/day.
+
+  # --- Labels (never model inputs) -----------------------------------------
+  - name: overload_label
+    group: label
+    dtype: int
+    role: label
+    availability: optional
+    allowed_values: [0, 1]
+    description: Binary cognitive-overload label for this window (training only).
+
+  - name: fatigue_label
+    group: label
+    dtype: int
+    role: label
+    availability: optional
+    allowed_values: [0, 1]
+    description: Binary mental-fatigue label for this window (training only).
+
+  - name: focus_decline_label
+    group: label
+    dtype: int
+    role: label
+    availability: optional
+    allowed_values: [0, 1]
+    description: Binary focus-decline label for this window (training only).
+
+# Feature groups excluded from the DEFAULT training feature set even though
+# they are canonical `role: input` columns, because they are downstream
+# outcomes of a prior state estimate rather than leading indicators. The ML
+# Training page may still let an operator opt them back in explicitly for
+# experimentation, but must show a leakage warning when it does.
+feature_groups:
+  default_training_exclude: [intervention_feedback]

@@ -1,0 +1,93 @@
+# SWELL-KW dataset column mapping — Seventh Sense
+#
+# SWELL-KW (Koldijk et al.) is distributed with several export variants
+# (computer-interaction log, facial-action, posture, and HRV/physiology
+# CSVs, sometimes pre-merged by the person who exported them). Column names
+# therefore vary by export. This file is a TEMPLATE using the most commonly
+# published SWELL-KW column names — verify it against your actual CSV header
+# before running `validate-data`/`train` against a real SWELL-KW export. The
+# adapter (app/data/adapters/swell_kw.py) inspects the raw CSV header and
+# fails with a specific "missing mapped column" error rather than guessing.
+#
+# Left-hand side: canonical Seventh Sense field name (see feature_schema.v1.yaml).
+# Right-hand side: source column name expected in the raw SWELL-KW export.
+# A source value of `null` means "not present in SWELL-KW, will be reported
+# as unavailable and imputed per feature_schema.v1.yaml" — do not invent a
+# value for it.
+
+dataset_name: swell_kw
+schema_version_target: "1.0.0"
+
+# Required — the adapter fails validation if these are absent from the header.
+# `session_id` intentionally does NOT default to the Condition column — a
+# session identifier and the experimental condition are different concepts
+# (see condition_column below). Point this at whatever session/block
+# identifier column your actual export uses.
+required_columns:
+  participant_id: PP
+  session_id: Session
+  timestamp: DateTime
+
+# Experimental condition, preserved as its own column — SWELL-KW's "Condition"
+# (Neutral / Time pressure / Interruption, commonly coded N/T/I in public
+# exports) is an EXPERIMENTAL MANIPULATION, not a self-reported stress score.
+# It must never be silently treated as `overload_label`/`fatigue_label`. It is
+# preserved verbatim for the mapping report and for a documented, explicit
+# derivation rule below.
+condition_column: Condition
+condition_values:
+  neutral: N
+  time_pressure: T
+  interruption: I
+
+# Label derivation rule — explicit and auditable, not silent. Only
+# `time_pressure` and `interruption` conditions are treated as the positive
+# class for overload; `neutral` is the negative class. This is a documented
+# proxy label from an experimental manipulation, not a clinical measurement
+# (see docs/privacy-and-limitations.md).
+label_derivation:
+  overload_label:
+    positive_conditions: [time_pressure, interruption]
+    negative_conditions: [neutral]
+  fatigue_label: null # SWELL-KW has no fatigue manipulation; left unavailable.
+  focus_decline_label: null # SWELL-KW has no focus-decline manipulation; left unavailable.
+
+# Optional feature columns — mapped when present, reported as unavailable
+# (and imputed per feature_schema.v1.yaml's documented rule) when absent.
+# Adjust these to your actual export header.
+feature_columns:
+  typing_rate: NrKeystrokes
+  typing_error_rate: NrKeystrokesWithBackspace
+  mouse_distance: DistanceMouse
+  mouse_click_count: NrClicksMouse
+  application_switch_count: NrOfProcessSwitches
+  heart_rate_mean: MEAN_HR
+  heart_rate_variability: MEAN_RR
+
+# Canonical fields with no SWELL-KW equivalent — always unavailable for this
+# adapter. Listed explicitly so the mapping report shows them as a deliberate
+# omission, not an oversight.
+unavailable_fields:
+  - phone_unlock_count
+  - phone_screen_minutes
+  - notification_count
+  - notification_interaction_count
+  - phone_motion_level
+  - person_present_ratio
+  - slouch_score_mean
+  - head_forward_score_mean
+  - posture_variability
+  - restlessness_score
+  - away_from_desk_ratio
+  - screen_distance_mean_cm
+  - screen_distance_min_cm
+  - too_close_ratio
+  - ambient_temperature_mean_c
+  - knob_self_report
+  - accepted_intervention
+  - dismissed_intervention
+  - helpful_feedback
+  - heart_rate_delta_from_baseline
+  - movement_level
+  - wear_detected_ratio
+  - meeting_within_15_minutes

@@ -10,13 +10,14 @@ env/
 .mypy_cache/
 .ruff_cache/
 
-# --- Node / npm (phone companion web fallback) ---
+# --- Node / npm (phone companion web fallback, windows-control-surface dashboard) ---
 node_modules/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 dist/
 .next/
+*.tsbuildinfo
 
 # --- Windows build artifacts ---
 bin/
@@ -45,6 +46,22 @@ desktop.ini
 secrets.*
 *.pfx
 *.pem
+
+# --- ML platform: datasets, model artifacts, SQLite runtime, reports ---
+data/raw/*
+!data/raw/.gitkeep
+data/interim/*
+!data/interim/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+models/scoring-engine/artifacts/*
+!models/scoring-engine/artifacts/.gitkeep
+models/scoring-engine/reports/*
+!models/scoring-engine/reports/.gitkeep
+apps/windows-control-surface/backend/var/
+*.db
+*.sqlite
+*.sqlite3
 
 # --- Misc ---
 *.log

@@ -7,13 +7,44 @@ on:
     branches: [main, develop]
 
 jobs:
-  lint-and-test:
-    runs-on: ubuntu-latest
+  ml-platform-backend:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/windows-control-surface/backend
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Ruff
+        run: python -m ruff check .
+      - name: Pytest
+        run: python -m pytest -q
 
-      # TODO: real lint/test steps land in a later phase, once the
-      # individual apps/models have dependencies and test suites to run.
-      - name: Placeholder lint/test step
-        run: echo "TODO: replace with real lint/test commands"
+  ml-platform-dashboard:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/windows-control-surface
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install dependencies
+        run: npm install
+      - name: Typecheck
+        run: npx tsc -b --noEmit
+      - name: ESLint
+        run: npx eslint . --ext .ts,.tsx
+      - name: Build
+        run: npm run build

@@ -1,0 +1,50 @@
+# Simulation scenario configuration — Seventh Sense
+# Each scenario is a deterministic (given a seed), scripted time-series
+# generator — see app/simulation/scenarios.py. Durations are in seconds of
+# simulated time; the engine can play these back at real-time or accelerated
+# speed (see app/simulation/engine.py).
+
+schema_version: "1.0.0"
+
+default_seed: 7
+
+scenarios:
+  - key: normal_focused_work
+    label: Normal focused work
+    duration_seconds: 1800
+    description: Stable low context-switching, steady typing cadence, good posture.
+
+  - key: rising_context_switch_overload
+    label: Rising context-switch overload
+    duration_seconds: 1800
+    description: Context-switch rate and application-switch count ramp up over the window.
+
+  - key: prolonged_fatigue
+    label: Prolonged fatigue
+    duration_seconds: 3600
+    description: Slowly declining typing rate and rising idle ratio over a long continuous-work period.
+
+  - key: poor_posture_close_screen
+    label: Poor posture and close-screen behavior
+    duration_seconds: 1800
+    description: Rising slouch/head-forward scores paired with falling screen distance.
+
+  - key: pre_meeting_pressure
+    label: Pre-meeting pressure
+    duration_seconds: 900
+    description: Notification and context-switch spikes in the 15 minutes before a simulated meeting.
+
+  - key: recovery_after_intervention
+    label: Recovery after intervention
+    duration_seconds: 1200
+    description: Elevated scores that visibly decay after a simulated intervention is accepted.
+
+  - key: missing_sensor
+    label: Missing sensor
+    duration_seconds: 1200
+    description: One device's signal group is absent for the whole run to exercise imputation and the availability report.
+
+  - key: device_disconnect
+    label: Device disconnect
+    duration_seconds: 1200
+    description: A device stops emitting mid-run and later reconnects, to exercise device.state transitions and signal-freshness handling.
