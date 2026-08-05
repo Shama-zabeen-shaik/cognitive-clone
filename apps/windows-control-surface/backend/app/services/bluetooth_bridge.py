@@ -217,8 +217,9 @@ class BluetoothBridge:
     def _dispatch_register(
         self, channel: Any, adapter: _BluetoothSocketAdapter, raw: dict
     ) -> bool:
-        from app.schemas.device_protocol import PhoneRegistration
         from pydantic import ValidationError
+
+        from app.schemas.device_protocol import PhoneRegistration
 
         try:
             registration = PhoneRegistration.model_validate(raw)
