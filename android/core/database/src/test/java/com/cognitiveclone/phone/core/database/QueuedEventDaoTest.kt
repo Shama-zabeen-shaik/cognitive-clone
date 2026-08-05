@@ -103,6 +103,44 @@ class QueuedEventDaoTest {
     }
 
     @Test
+    fun `markFailedIncrementRetry marks the row DEAD_LETTER once maxRetries is reached`() = runTest {
+        dao.enqueue(entity("e1", 1))
+        repeat(3) { dao.markFailedIncrementRetry("e1", maxRetries = 3) }
+
+        val found = dao.findById("e1")
+        assertEquals(3, found?.retryCount)
+        assertEquals(QueuedEventStatus.DEAD_LETTER, found?.status)
+    }
+
+    @Test
+    fun `markFailedIncrementRetry stays PENDING one increment before the max`() = runTest {
+        dao.enqueue(entity("e1", 1))
+        repeat(2) { dao.markFailedIncrementRetry("e1", maxRetries = 3) }
+
+        assertEquals(QueuedEventStatus.PENDING, dao.findById("e1")?.status)
+    }
+
+    @Test
+    fun `production default max retry count is 8`() {
+        assertEquals(8, QueuedEventDao.MAX_RETRY_COUNT)
+    }
+
+    @Test
+    fun `deleteDeadLetterOlderThan removes only dead-letter rows older than the cutoff`() = runTest {
+        dao.enqueue(entity("old-dead", 1, createdAt = 100))
+        dao.markDeadLetter("old-dead")
+        dao.enqueue(entity("new-dead", 2, createdAt = 900))
+        dao.markDeadLetter("new-dead")
+        dao.enqueue(entity("old-pending", 3, createdAt = 100))
+
+        dao.deleteDeadLetterOlderThan(olderThanEpochMs = 500)
+
+        assertNull(dao.findById("old-dead"))
+        assertEquals("new-dead", dao.findById("new-dead")?.eventId)
+        assertEquals("old-pending", dao.findById("old-pending")?.eventId)
+    }
+
+    @Test
     fun `deleteAckedOlderThan removes only acked rows older than the cutoff`() = runTest {
         dao.enqueue(entity("old-acked", 1, createdAt = 100))
         dao.markAcked("old-acked")

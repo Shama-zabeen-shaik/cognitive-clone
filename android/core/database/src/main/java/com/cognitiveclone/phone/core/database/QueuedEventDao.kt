@@ -45,10 +45,16 @@ abstract class QueuedEventDao {
     abstract suspend fun markAcked(eventId: String)
 
     @Query("UPDATE queued_events SET retryCount = retryCount + 1 WHERE eventId = :eventId")
-    abstract suspend fun markFailedIncrementRetry(eventId: String)
+    protected abstract suspend fun incrementRetryCount(eventId: String)
+
+    @Query("UPDATE queued_events SET status = 'DEAD_LETTER' WHERE eventId = :eventId")
+    abstract suspend fun markDeadLetter(eventId: String)
 
     @Query("DELETE FROM queued_events WHERE status = 'ACKED' AND createdAt < :olderThanEpochMs")
     abstract suspend fun deleteAckedOlderThan(olderThanEpochMs: Long)
+
+    @Query("DELETE FROM queued_events WHERE status = 'DEAD_LETTER' AND createdAt < :olderThanEpochMs")
+    abstract suspend fun deleteDeadLetterOlderThan(olderThanEpochMs: Long)
 
     @Query("SELECT * FROM queued_events ORDER BY sequenceNumber ASC")
     abstract suspend fun all(): List<QueuedEventEntity>
@@ -69,7 +75,22 @@ abstract class QueuedEventDao {
         return if (rowId == -1L) EnqueueResult.DUPLICATE else EnqueueResult.INSERTED
     }
 
+    /**
+     * Increments [QueuedEventEntity.retryCount] for a send failure; once it
+     * reaches [maxRetries] the row is marked [QueuedEventStatus.DEAD_LETTER]
+     * instead of being retried again (never silently dropped — the row and
+     * its terminal status remain queryable/exportable via diagnostics).
+     */
+    suspend fun markFailedIncrementRetry(eventId: String, maxRetries: Int = MAX_RETRY_COUNT) {
+        incrementRetryCount(eventId)
+        val entity = findById(eventId) ?: return
+        if (entity.retryCount >= maxRetries) {
+            markDeadLetter(eventId)
+        }
+    }
+
     companion object {
         const val MAX_QUEUE_SIZE = 5000
+        const val MAX_RETRY_COUNT = 8
     }
 }

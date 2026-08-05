@@ -59,6 +59,10 @@ class ConnectionRepositoryTest {
             ),
             secureTokenStore = secureTokenStore,
             queuedEventDao = queuedEventDao,
+            eventQueueRepository = EventQueueRepository(
+                queuedEventDao,
+                SequenceNumberProvider(ApplicationProvider.getApplicationContext()),
+            ),
             pairingTokenClient = com.cognitiveclone.phone.core.network.PairingTokenClient(OkHttpClient.Builder().build()),
             dispatcherProvider = DefaultDispatcherProvider(),
         )

@@ -4,15 +4,20 @@ import android.os.Build
 import com.cognitiveclone.phone.core.common.AppError
 import com.cognitiveclone.phone.core.common.AppResult
 import com.cognitiveclone.phone.core.common.DispatcherProvider
+import com.cognitiveclone.phone.core.common.ReconnectBackoff
 import com.cognitiveclone.phone.core.database.QueuedEventDao
 import com.cognitiveclone.phone.core.model.domain.ConnectionMode
 import com.cognitiveclone.phone.core.model.domain.ConnectionState
 import com.cognitiveclone.phone.core.model.domain.ConnectionStatus
 import com.cognitiveclone.phone.core.model.domain.DeviceIdentity
 import com.cognitiveclone.phone.core.model.domain.SessionInfo
+import com.cognitiveclone.phone.core.model.protocol.CommandFrame
+import com.cognitiveclone.phone.core.model.protocol.EventAckStatus
+import com.cognitiveclone.phone.core.model.protocol.EventBatchFrame
 import com.cognitiveclone.phone.core.model.protocol.InboundFrame
 import com.cognitiveclone.phone.core.model.protocol.ProtocolCapability
 import com.cognitiveclone.phone.core.model.protocol.RegisterFrame
+import com.cognitiveclone.phone.core.network.ConnectionProfile
 import com.cognitiveclone.phone.core.network.ConnectionProfileStore
 import com.cognitiveclone.phone.core.network.DeviceWebSocketClient
 import com.cognitiveclone.phone.core.network.PairingTokenClient
@@ -21,26 +26,34 @@ import com.cognitiveclone.phone.core.network.SocketEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Module 1 — the single source of truth for the phone's connection to the
- * laptop backend: device identity, session lifecycle timestamps, and queue
- * depth, all as one observable [StateFlow]<[ConnectionState]>.
+ * Module 1 (state) + Module 11 (reliable delivery) — the single source of
+ * truth for the phone's connection to the laptop backend: device identity,
+ * session lifecycle timestamps, queue depth, and the actual reconnect/
+ * heartbeat/queue-drain loops, all driving one observable
+ * [StateFlow]<[ConnectionState]>.
  *
  * The state machine is deliberately split from socket I/O: every `on*`
- * function below is a pure state transition driven by an event, so it can
- * be unit tested by calling it directly (see `ConnectionRepositoryTest`)
- * without a live WebSocket. [connect] wires those transitions to a real
- * [DeviceWebSocketClient] session; full reconnect/backoff policy is a later
- * pass (this one proves the state machine + the plumbing compiles/works).
+ * function is a pure state transition driven by an event, so it can be unit
+ * tested by calling it directly (see `ConnectionRepositoryTest`) without a
+ * live WebSocket. [connect] wires those transitions to a real
+ * [DeviceWebSocketClient] session and keeps retrying (exponential backoff +
+ * full jitter, [ReconnectBackoff]) until [disconnect] is explicitly called.
  */
 @Singleton
 class ConnectionRepository @Inject constructor(
@@ -48,11 +61,22 @@ class ConnectionRepository @Inject constructor(
     private val connectionProfileStore: ConnectionProfileStore,
     private val secureTokenStore: SecureTokenStore,
     private val queuedEventDao: QueuedEventDao,
+    private val eventQueueRepository: EventQueueRepository,
     private val pairingTokenClient: PairingTokenClient,
     private val dispatcherProvider: DispatcherProvider,
 ) {
     private val _state = MutableStateFlow(ConnectionState())
     val state: StateFlow<ConnectionState> = _state.asStateFlow()
+
+    private val _commands = MutableSharedFlow<CommandFrame>(extraBufferCapacity = 16)
+
+    /**
+     * Every `command` frame received from the server, for whatever
+     * app-lifecycle-scoped observer wires it to `domain.HandleCommand` (a
+     * later pass — this repository only owns socket I/O and protocol
+     * framing, not where in the app that subscription lives).
+     */
+    val commands: SharedFlow<CommandFrame> = _commands.asSharedFlow()
 
     private val repositoryScope by lazy { CoroutineScope(SupervisorJob() + dispatcherProvider.io) }
     private var sessionJob: Job? = null
@@ -156,11 +180,13 @@ class ConnectionRepository @Inject constructor(
 
     /**
      * Opens a session against the configured [ConnectionProfileStore]
-     * profile: connects the socket, and on open sends the `register` frame
-     * built from [identity]/[pairingToken]/[capabilities]. Call
+     * profile: connects the socket, sends the `register` frame built from
+     * [identity]/[pairingToken]/[capabilities] once open, and keeps
+     * retrying with [ReconnectBackoff] on every disconnect/failure until
+     * [disconnect] is called. Call
      * [domain.RegisterDevice][com.cognitiveclone.phone.domain] to assemble
-     * those from device APIs + `CapabilityManager` — this method only owns
-     * socket lifecycle + protocol framing.
+     * [identity]/capabilities from device APIs + `CapabilityManager` — this
+     * method only owns socket lifecycle + protocol framing + retry policy.
      */
     suspend fun connect(identity: DeviceIdentity, pairingToken: String, capabilities: List<ProtocolCapability>) {
         val profile = connectionProfileStore.profile.first()
@@ -168,6 +194,34 @@ class ConnectionRepository @Inject constructor(
 
         sessionJob?.cancel()
         sessionJob = repositoryScope.launch {
+            var attempt = 0
+            while (isActive) {
+                runCatching { runConnectionSession(profile, identity, pairingToken, capabilities) }
+                if (!isActive) break
+                val delayMs = ReconnectBackoff.nextDelayMs(attempt)
+                attempt++
+                delay(delayMs)
+            }
+        }
+    }
+
+    /** One connect-register-collect cycle; returns (normally or via a caught exception in [connect]'s loop) once the socket closes, so the caller can back off and retry. */
+    private suspend fun runConnectionSession(
+        profile: ConnectionProfile,
+        identity: DeviceIdentity,
+        pairingToken: String,
+        capabilities: List<ProtocolCapability>,
+    ) = coroutineScope {
+        val backgroundJob = launch {
+            while (isActive) {
+                delay(HEARTBEAT_INTERVAL_MS)
+                if (_state.value.status == ConnectionStatus.CONNECTED) {
+                    sendHeartbeat(eventQueueRepository.activeQueueSize())
+                    drainQueue()
+                }
+            }
+        }
+        try {
             webSocketClient.connect(profile.webSocketUrl()).collect { event ->
                 when (event) {
                     is SocketEvent.Opened -> {
@@ -193,7 +247,33 @@ class ConnectionRepository @Inject constructor(
                     is SocketEvent.Failed -> onDisconnected(event.throwable.message ?: "socket failure")
                 }
             }
+        } finally {
+            backgroundJob.cancel()
         }
+    }
+
+    /**
+     * Sends every PENDING/SENT-but-unacked queued event as `event_batch`
+     * frames (Module 11 "batch synchronization"), in bounded chunks so a
+     * large offline backlog doesn't produce one enormous frame. Rows are
+     * marked SENT here; [handleInboundFrame]'s per-event acks are what
+     * actually mark them ACKED once the server confirms.
+     */
+    private suspend fun drainQueue() {
+        if (_state.value.session == null) return
+        var totalSent = 0
+        while (true) {
+            val session = _state.value.session ?: break
+            val batch = eventQueueRepository.nextBatch(limit = EVENT_BATCH_SIZE)
+            if (batch.isEmpty()) break
+            val frames = batch.map { eventQueueRepository.toEventFrame(it, session.sessionId, session.sessionToken) }
+            if (!webSocketClient.sendEventBatch(EventBatchFrame(events = frames))) break
+            batch.forEach { eventQueueRepository.markSent(it.eventId) }
+            totalSent += batch.size
+            if (batch.size < EVENT_BATCH_SIZE) break
+        }
+        if (totalSent > 0) onSyncCompleted()
+        refreshQueueSize()
     }
 
     /** Sends an already-built `event` frame directly over the live socket (fast path; bypasses the queue). */
@@ -227,7 +307,7 @@ class ConnectionRepository @Inject constructor(
         onDisconnected()
     }
 
-    private fun handleInboundFrame(frame: InboundFrame) {
+    private suspend fun handleInboundFrame(frame: InboundFrame) {
         when (frame) {
             is InboundFrame.RegistrationAck -> {
                 val ack = frame.frame
@@ -243,11 +323,31 @@ class ConnectionRepository @Inject constructor(
                             deviceId = _state.value.deviceId.orEmpty(),
                         ),
                     )
+                    // A fresh (or renewed, post-reconnect) session is exactly
+                    // when anything queued while disconnected needs flushing.
+                    drainQueue()
                 } else {
                     onRegistrationRejected(ack.reason)
                 }
             }
-            is InboundFrame.EventAck, is InboundFrame.Command, is InboundFrame.Unknown -> Unit
+            is InboundFrame.EventAck -> {
+                val ack = frame.frame
+                when (ack.status) {
+                    EventAckStatus.ACCEPTED, EventAckStatus.DUPLICATE -> eventQueueRepository.markAcked(ack.eventId)
+                    // Left PENDING on REJECTED (bad/stale session) rather than
+                    // retried in place -- the next successful registration's
+                    // drainQueue() call will resend it under a valid session.
+                    EventAckStatus.REJECTED -> Unit
+                }
+                refreshQueueSize()
+            }
+            is InboundFrame.Command -> _commands.emit(frame.frame)
+            is InboundFrame.Unknown -> Unit
         }
+    }
+
+    companion object {
+        private const val HEARTBEAT_INTERVAL_MS = 30_000L
+        private const val EVENT_BATCH_SIZE = 50
     }
 }

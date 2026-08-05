@@ -60,4 +60,5 @@ dependencies {
     testImplementation(libs.turbine)
     testImplementation(libs.room.testing)
     testImplementation(libs.okhttp)
+    testImplementation("com.squareup.okhttp3:mockwebserver:5.4.0")
 }
