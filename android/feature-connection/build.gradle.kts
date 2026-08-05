@@ -32,6 +32,7 @@ kotlin {
 
 dependencies {
     implementation(project(":core:model"))
+    implementation(project(":core:network"))
     implementation(project(":data"))
     implementation(project(":domain"))
 
