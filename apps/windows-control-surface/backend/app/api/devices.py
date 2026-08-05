@@ -97,6 +97,16 @@ async def dispatch_phone_command(request: CommandDispatchRequest) -> dict:
     }
 
 
+@router.post("/phone/disconnect")
+async def force_disconnect_phone() -> dict:
+    """Dashboard dev control ("Simulate disconnection"): closes the phone's
+    live WebSocket from the server side so its reconnect-with-backoff logic
+    can be exercised without touching the physical device."""
+    if not await get_phone_channel().force_disconnect():
+        raise HTTPException(409, "No phone is currently connected.")
+    return {"disconnected": True}
+
+
 @router.get("/phone/commands/{command_id}", response_model=PhoneCommandStatus)
 def phone_command_status(command_id: str) -> PhoneCommandStatus:
     status = get_phone_channel().command_status(command_id)

@@ -5,6 +5,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 import app.services.device_channel as device_channel_module
 from app.main import app
@@ -181,5 +182,28 @@ def test_disconnect_marks_phone_not_connected():
         token = _pairing_token(client)
         with client.websocket_connect("/api/v1/devices/phone/ws") as ws:
             _register(ws, token)
+        state = client.get("/api/v1/devices/phone/state").json()
+        assert state["connected"] is False
+
+
+def test_force_disconnect_without_connected_phone_returns_409():
+    with TestClient(app) as client:
+        resp = client.post("/api/v1/devices/phone/disconnect")
+        assert resp.status_code == 409
+
+
+def test_force_disconnect_closes_the_live_socket():
+    with TestClient(app) as client:
+        token = _pairing_token(client)
+        with client.websocket_connect("/api/v1/devices/phone/ws") as ws:
+            _register(ws, token)
+
+            resp = client.post("/api/v1/devices/phone/disconnect")
+            assert resp.status_code == 200
+            assert resp.json() == {"disconnected": True}
+
+            with pytest.raises(WebSocketDisconnect):
+                ws.receive_json()
+
         state = client.get("/api/v1/devices/phone/state").json()
         assert state["connected"] is False

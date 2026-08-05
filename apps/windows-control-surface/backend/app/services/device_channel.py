@@ -209,6 +209,16 @@ class PhoneDeviceChannel:
             {"command_id": ack.command_id, "status": ack.status.value, "detail": ack.detail},
         )
 
+    async def force_disconnect(self, reason: str = "dev-triggered disconnect") -> bool:
+        """Dashboard dev control: server-side closes the phone's socket so its
+        reconnect-with-backoff loop can be exercised without touching the
+        device. The route's own `finally` block still runs `disconnect()`
+        for the real cleanup once the close completes; this just triggers it."""
+        if not self.connected or self._socket is None:
+            return False
+        await self._socket.close(code=4000, reason=reason)
+        return True
+
     async def disconnect(self, ws: WebSocket) -> None:
         if self._socket is not ws:
             return
