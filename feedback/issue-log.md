@@ -58,6 +58,13 @@ used before the official unit was available. Entries CC-005 and CC-006 originate
 | CC-026 | S2 | Vendor example | Official Blink example contradicts documented `provide_safe()` guidance | Open |
 | CC-027 | S3 | Firmware / Protocol validation | Stage 3 attempt 1 stalled before first `mcu_event`; multi-arg messaging suspected | Open |
 | CC-028 | S2 | Firmware / RouterBridge type marshalling | `uint32_t` callback parameter rejects a plain Python `int`; fixed via `int32_t` | Resolved |
+| CC-029 | S2 | Firmware / integration transport | `adb reverse` abandoned: App Lab container can't reach the tunnel; gateway path connects but drops payload | Resolved (abandoned) |
+| CC-030 | S2 | Firmware / integration transport | Direct LAN established as production board→Windows transport | Resolved |
+| CC-031 | S3 | Firmware / Modulino Knob | Knob proven functional but intermittent across runs; root cause unconfirmed | Open |
+| CC-032 | S2 | Firmware/backend integration | Arduino signal names/units accepted by ingestion but not aligned to canonical scoring features | Open |
+| CC-033 | S2 | Firmware/backend integration | Windows→board command transport (Pixels/Buzzer) not yet integrated | Open |
+| CC-034 | S2 | Firmware/backend integration / deployment | Current transport config not production-safe (bind address, firewall, hardcoded IP) | Open |
+| CC-035 | S3 | Firmware/backend integration | Daemon forwarding worker has no verified graceful shutdown hook | Open |
 
 ---
 
@@ -1000,6 +1007,173 @@ committed `stage3-roundtrip-test.zip` into App Lab, not the same App Lab session
 passed — reached `STAGE3_ROUNDTRIP_PASS trips=30 gaps=0 ack_rpc_ms_min=5.6 mean=6.5 max=8.2`. The
 `int32_t` fix is therefore not a one-off or session-specific result: it reproduces cleanly from a
 cold import, build, and upload.
+
+---
+
+## CC-029 — `adb reverse` abandoned as the board→Windows transport
+
+Severity S2. Area: Firmware / integration transport. Status: Resolved (abandoned in favor of
+CC-030). Raised 2026-08-05.
+
+**Context.** B5 (Windows↔board data transport) required picking a mechanism. `adb reverse` was the
+leading hypothesis, since App Lab's own `adb` process was already observed forwarding a port
+(see B5 in the handoff doc). Investigated in two steps, one variable at a time.
+
+**Step 1 — `127.0.0.1:8899` directly.** `adb -s <serial> reverse tcp:8899 tcp:8899` established;
+a Windows-side listener bound and waited. App Lab's board-side Python connected to its own
+`127.0.0.1:8899` and got `ConnectionRefusedError: [Errno 111]`. Isolated via `adb shell` (root
+namespace, not App Lab's container): a plain `python3` process in the root shell reached the same
+tunnel successfully. **Root cause: App Lab's Python runs in a separate network namespace from the
+root/`adbd` namespace where `adb reverse` actually terminates the tunnel** — the container's own
+`127.0.0.1` is a different loopback entirely, consistent with the earlier CC-024 finding that App
+Lab runs board-side Python inside a containerised launcher.
+
+**Step 2 — via the container's own default gateway, `172.25.0.1:8899`.** Read from
+`/proc/net/route` inside App Lab's own Python process (technology-agnostic — works regardless of
+container implementation). Connecting to the gateway succeeded — a real TCP handshake completed —
+but the payload never arrived (`ack=b''`, then confirmed empty again after adding a correct
+`shutdown(SHUT_WR)` + ack-wait handshake to rule out a send/close race). **Root cause not
+established.** The gateway path proves the container can reach *something* at that address, but
+not that `adb reverse`'s tunnel is bound to the interface facing the container, as opposed to only
+root's loopback.
+
+**Action.** Abandoned. Not re-attempted. See CC-030 for the replacement transport.
+
+**Recommendation to vendor.** Document whether `adb reverse` tunnels bind to all interfaces in the
+device's root network namespace or only loopback, and state plainly that App Lab's Python runs in
+its own network namespace, separate from what a plain `adb shell` session sees.
+
+---
+
+## CC-030 — Direct LAN established as the production board→Windows transport
+
+Severity S2 (positive finding). Area: Firmware / integration transport. Status: Resolved
+2026-08-05.
+
+**Context.** Following CC-029, direct LAN was tried as the fallback: UNO Q on its own Wi-Fi
+interface, Windows laptop on its own Wi-Fi interface, same `192.168.1.0/24` network, no `adb`
+involved at all.
+
+**Observed.**
+
+```
+UNO Q Wi-Fi:    192.168.1.254
+Windows Wi-Fi:  192.168.1.81
+Firewall rule:  SeventhSense B5A LAN test, inbound TCP 8900, Private profile
+```
+
+Raw reachability: App Lab Python → `192.168.1.81:8900`, exact fixed payload received byte-for-byte
+by a Windows listener bound to `0.0.0.0` (not `127.0.0.1` — must be reachable from the LAN
+interface, not just loopback). Then real ingestion: one `button.helpful` `LiveSignalEvent` POSTed
+to the actual backend at `192.168.1.81:8420/api/v1/signals/batch`, confirmed by both the board's
+own `status=200 body={"accepted":1}` and the backend's own request log
+(`192.168.1.254 ... "POST /api/v1/signals/batch HTTP/1.1" 200 OK`).
+
+**Conclusion.** Direct LAN is the production transport for board→Windows ingestion. See CC-034 for
+what is not yet production-safe about the current configuration.
+
+---
+
+## CC-031 — Knob proven functional but intermittent across runs
+
+Severity S3. Area: Firmware / Modulino Knob. Status: Open. Raised 2026-08-05.
+
+**Observed.** In one run, turning the knob produced no `EVENT knob.intensity=...` at all despite
+`module_inventory` confirming the Knob module was found. Temporary raw-value instrumentation
+(`KNOB_RAW_DEBUG`, since removed) showed raw values changing correctly within `0–100` and the
+existing clamp/change-detection logic firing correctly — `knob.set(50)` was therefore **not**
+applied, since the evidence did not support the out-of-range hypothesis that motivated it. In a
+later run, the same unmodified code produced correct, continuous `EVENT knob.intensity=...` output
+end-to-end through the forwarding worker. A subsequent regression report, prompted by a suspected
+code change, was checked by direct diff against the last known-working version and found **no
+code-level difference** in the surviving logic.
+
+**Not established.** Whether the intermittency is caused by `ModulinoKnob::begin()`'s own internal
+self-test (sourced from `arduino-libraries/Arduino_Modulino`: `begin()` writes `100`, reads back,
+and if that doesn't round-trip correctly, sets an internal `_bug_on_set` flag and writes the
+*negated* original reading instead of restoring it) producing different starting counter values on
+different runs, or something else. This is named as the leading hypothesis because it is a real,
+sourced mechanism already on record — not confirmed.
+
+**Action.** None applied. Do not call `knob.set(50)` or otherwise alter Knob initialization without
+new evidence — the one time this was considered, the raw-value evidence available at the time did
+not support it.
+
+---
+
+## CC-032 — Arduino signal names/units accepted by ingestion but not aligned to canonical scoring features
+
+Severity S2. Area: Firmware/backend integration. Status: Open. Raised 2026-08-05.
+
+**Observed, from `apps/windows-control-surface/backend` source directly, not assumed.**
+`LiveSignalEvent.unit` is an unconstrained optional string (no enum/`Literal`), so the board's
+current `signal_type`/`unit` choices (`distance.mm` in millimetres, `thermo.celsius`/
+`thermo.humidity`, `knob.intensity` on 0–100, `button.helpful`/`button.not_helpful`) are all
+schema-valid and are being accepted by `POST /api/v1/signals/batch` today.
+
+But `app/features/windowing.py` keys the real feature-aggregation path directly off `signal_type`,
+and `configs/feature_schema.v1.yaml` defines the canonical arduino-group features as
+`screen_distance_mean_cm`/`screen_distance_min_cm` (centimetres, via a dual-aggregate mapping keyed
+on the raw name `screen_distance_cm`), `ambient_temperature_mean_c` (unit spelled `celsius`, not
+`C`), and `knob_self_report` (unit `unitless_0_10`, a 0–10 scale). Separately, button feedback is
+modeled as `helpful_feedback` — a non-aggregatable boolean in the `intervention_feedback` group,
+intended to flow through `POST /interventions/{id}/feedback`, not the generic signals stream.
+
+**Impact.** None of the board's current events currently become a scored feature. They are
+recorded but functionally inert to the scoring pipeline until renamed/rescaled or adapted.
+
+**Action.** Deliberately deferred. The current names/units were preserved as-is through the B5-A
+transport-robustness work specifically to keep that work to one variable (transport) rather than
+two (transport and schema alignment). Alignment is separate, explicitly open work.
+
+---
+
+## CC-033 — Windows→board command transport not yet integrated
+
+Severity S2. Area: Firmware/backend integration. Status: Open. Raised 2026-08-05.
+
+**Observed.** The board registers three `Bridge.provide_safe()` output commands —
+`pixels_state(int32_t state_code)`, `buzzer_once(int32_t ignored)`, `outputs_clear(int32_t
+ignored)` — verified working when triggered directly (a since-removed board-side bench self-test
+exercised all six Pixels states and one buzzer tone successfully before this document's Slice 4).
+Nothing on the Windows side calls them. The board→Windows direction (CC-030) does not imply the
+reverse direction works or has even been attempted at the transport level.
+
+**Action.** Not started. Next integration slice once this documentation pass lands.
+
+---
+
+## CC-034 — Current transport configuration is not production-safe
+
+Severity S2. Area: Firmware/backend integration / deployment. Status: Open. Raised 2026-08-05.
+
+**Observed.** Three concrete gaps, each confirmed during the B5-A work:
+
+1. The backend must be bound to an interface reachable from the LAN (e.g. `0.0.0.0:8420`), not the
+   `127.0.0.1`-only default a dev server commonly uses — confirmed necessary, not yet made a
+   documented/enforced startup requirement.
+2. A Windows Firewall inbound rule for TCP `8420` (and, during testing, `8900`) on the `Private`
+   profile was required and had to be added manually — not part of any setup script.
+3. `WINDOWS_SIGNALS_URL` is a hardcoded literal (`http://192.168.1.81:8420/...`) in board-side
+   Python — tied to one laptop's current DHCP-assigned address, which can change on reconnect and
+   will not match any other machine.
+
+**Action.** None applied yet. Documented as a known gap ahead of any demo-day or multi-machine use.
+
+---
+
+## CC-035 — Daemon forwarding worker has no verified graceful shutdown hook
+
+Severity S3. Area: Firmware/backend integration. Status: Open. Raised 2026-08-05.
+
+**Observed.** The board-side forwarding worker runs as `threading.Thread(daemon=True)`. No
+shutdown/lifecycle hook was found documented or otherwise evidenced for App Lab's `App.run()` in
+anything researched this session. Consequence, stated plainly rather than papered over: on Stop,
+the daemon thread is killed abruptly along with the process — any batch still queued in
+`forward_queue`, or any HTTP request already in flight, is lost, not gracefully drained.
+
+**Action.** None applied — no shutdown API was invented to work around this. If App Lab is later
+found to expose one, wiring it in is a small follow-up, not a redesign.
 
 ---
 

@@ -1,6 +1,6 @@
 # Handoff Prompt — Arduino UNO Q Bring-Up
 
-Last updated: 2026-08-03. Paste the whole file into a new session to resume work.
+Last updated: 2026-08-05. Paste the whole file into a new session to resume work.
 
 ---
 
@@ -579,7 +579,7 @@ integration, so a failure at any point has one obvious suspect.
 | **1** | Official Blink example, unmodified — Python → STM32 | **COMPLETE 2026-08-03** — recovery verified |
 | **2** | STM32 → Python event notification | **PASS 2026-08-03** |
 | **3** | Bidirectional RouterBridge validation | **COMPLETE 2026-08-04** — recovery verified |
-| **4** | **Windows AI ↔ Board Python integration (B5)** | Not started — largest unknown |
+| **4** | **Windows AI ↔ Board Python integration (B5)** | **PARTIAL 2026-08-05** — board→Windows ingestion proven (direct LAN); Windows→board control not yet integrated |
 | **5** | Pixels module | Not started |
 | **6** | Buttons module | Not started |
 | **7** | Knob module | Not started |
@@ -819,6 +819,50 @@ packed single-argument `mcu_event` delivery, both `provide_safe()` handlers (`st
 **What Stage 3 does not prove.** Modulino hardware, B5 (Windows application ↔ board Python
 transport), or throughput beyond the ~1 Hz gated rate exercised here.
 
+### STAGE 4 (B5-A) RESULT — Board→Windows ingestion PASS, 2026-08-05
+
+B5, the largest unknown flagged since Stage 1, is **partially** resolved: the board can reliably
+reach the Windows host and post real sensor events into the existing backend. Windows→board
+control (Pixels/Buzzer commands) is a separate, still-open piece — see BLOCKERS, B5 below.
+
+**Transport investigated in sequence, one variable at a time:**
+
+| Attempt | Transport | Result |
+| --- | --- | --- |
+| `adb reverse`, App Lab → `127.0.0.1:8899` | App Lab's own Python container connecting to the tunnel's expected endpoint | FAIL — `ConnectionRefusedError` (errno 111). Root-caused: App Lab's Python runs in a separate network namespace from the root/`adbd` namespace where `adb reverse` actually terminates the tunnel |
+| `adb reverse` via the container's own gateway, `172.25.0.1:8899` | Same tunnel, reached via the discovered default gateway instead of `127.0.0.1` | Connects (TCP handshake succeeds) but **payload never arrives** — confirmed even after adding a correct `shutdown(SHUT_WR)` + ack-wait handshake. Root cause not established; abandoned rather than pursued further |
+| Direct LAN, UNO Q Wi-Fi `192.168.1.254` → Windows Wi-Fi `192.168.1.81:8420` | Board and host on the same LAN, no `adb` involved at all | **PASS** — raw reachability, then real `POST /api/v1/signals/batch` ingestion (`status=200 body={"accepted":1}`), confirmed against actual backend request logs |
+
+Full attempt-by-attempt detail in `feedback/issue-log.md`, CC-029 and CC-030.
+
+**`adb reverse` is permanently abandoned as the transport. Direct LAN is production.**
+
+**Production forwarding architecture, verified end-to-end:**
+
+- Board-side Python builds a `LiveSignalEvent`-shaped dict per sensor event, reusing the existing
+  backend schema (`apps/windows-control-surface/backend/app/schemas/events.py` — verified from
+  source that `unit` is an unconstrained string and `source_mode` defaults to `simulated` if
+  omitted, so it is always set explicitly to `live`).
+- Events go onto a bounded, in-memory queue (`FORWARD_QUEUE_MAXSIZE = 200`, oldest evicted on full)
+  from the main `loop()` thread — pure enqueue, no I/O, no blocking.
+- A single daemon worker thread owns all HTTP activity: collects a batch
+  (`FORWARD_BATCH_MAXSIZE = 25`, up to a `FORWARD_FLUSH_INTERVAL_S = 1.0` s collection window),
+  then `POST`s it with bounded retry (`FORWARD_MAX_ATTEMPTS = 3`, backoff `0.5s`/`1.0s`,
+  `FORWARD_REQUEST_TIMEOUT_S = 3.0`), retrying only `URLError`/408/429/5xx — never ordinary 4xx.
+- Verified: all six event types (`button.helpful`, `button.not_helpful`, `knob.intensity`,
+  `distance.mm`, `thermo.celsius`, `thermo.humidity`) accepted by the real backend in one
+  controlled batch (`count=6`); separately confirmed the main loop never blocks during a sustained
+  backend outage — console `EVENT ...` lines kept printing on schedule throughout.
+
+**What this does not prove.** Windows→board commands (`pixels_state`/`buzzer_once`/`outputs_clear`)
+— registered on the board (`Bridge.provide_safe`) but nothing on the Windows side calls them yet.
+Canonical feature-name/unit alignment with the scoring pipeline — `feature_schema.v1.yaml` expects
+e.g. `screen_distance_mean_cm` in centimetres and `knob_self_report` on a 0–10 scale; the board
+currently sends `distance.mm` in millimetres and `knob.intensity` on 0–100, accepted by ingestion
+but not yet meaningful to scoring. Production-safe deployment (hardcoded LAN IP, required
+`0.0.0.0:8420` bind, firewall rule — CC-034). Graceful worker shutdown (CC-035). Knob reliability
+across runs (CC-031, intermittent, root cause unconfirmed).
+
 ### Baseline discipline — preserve every known-good state
 
 **As soon as Stage 1 passes, commit and tag it before touching anything else.**
@@ -924,7 +968,12 @@ Related: **no rollback or recovery procedure for an interrupted board update is 
 (CC-020). The update is still the right move — it aligns the on-board stack with host App Lab
 0.9.0 — but it must be treated as a release operation, not a routine click.
 
-**B5 — HIGHEST-PRIORITY BLOCKER after Stage 1. The Windows application's route to the board is
+**B5 — PARTIALLY RESOLVED 2026-08-05.** Board→Windows ingestion is proven via direct LAN (see
+STAGE 4 / B5-A result above) — the board reliably posts real sensor events into the existing
+backend. Windows→board command dispatch (Pixels/Buzzer) is not yet built; that half of B5 remains
+open. Original context, written before this was investigated, follows.
+
+**B5 (original) — HIGHEST-PRIORITY BLOCKER after Stage 1. The Windows application's route to the board is
 undesigned.**
 
 This is the largest remaining uncertainty in the entire project, and it is no longer the Arduino
@@ -973,6 +1022,12 @@ running*, and nothing above provides that.
 opening a socket, reached from Windows via `adb forward` — consistent with the `adb` process already
 observed listening on `127.0.0.1:8800`. **Still a hypothesis.** SSH-over-LAN is a documented
 alternative but adds a network dependency at a venue, which is a reliability cost on demo day.
+
+**Superseded 2026-08-05.** The `adb forward`/`reverse` hypothesis was tested directly and failed —
+see STAGE 4 (B5-A) RESULT above and CC-029. Direct LAN (the "network dependency at a venue" this
+paragraph flagged as a cost) is what actually works, and is now the production transport for
+board→Windows ingestion. This paragraph is left for historical context; do not re-attempt
+`adb reverse`/`forward` for this purpose.
 
 **B2a — Reverse direction (MCU → Linux) is unproven and unexercised by the chosen reference.**
 The canonical RouterBridge reference is App Lab's **Blink LED** example (there is no example named
