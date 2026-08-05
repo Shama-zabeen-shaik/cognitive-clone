@@ -165,7 +165,7 @@ device, power mode, warm-up, run count, and percentile methodology.
 
 | Official category | Points | Evidence required | Current status |
 |---|---:|---|---|
-| Technical Implementation | 40 | live multi-device loop, verified NPU artifact, measured latency/energy/resources, reliability | Live backend and UNO Q integration implemented; local QNN backends validated; deployable NPU artifact and measurements still required |
+| Technical Implementation | 40 | live multi-device loop, verified NPU artifact, measured latency/energy/resources, reliability | Live phone/UNO Q paths and fidelity-gated multi-target ONNX artifact implemented; local QNN conversion and native CPU/NPU latency, energy, memory, and utilization measurements still required |
 | Application Use Case and Innovation | 25 | meaningful problem, multi-device advantage, personal/physical intervention, premium UX | Strong architecture and premium dashboard; physical round trip must be recorded on the real board |
 | Deployment and Accessibility | 20 | clean-machine install, runnable Copilot+ PC app, simple setup/use, graceful fallback | Dev setup exists; native Windows packaging script is still a placeholder and is a release blocker |
 | Presentation and Documentation | 15 | five-minute causal story, readable code/docs, test evidence, honest limitations | Broad documentation and 50 passing backend tests; final measured demo evidence and concise judge script still required |

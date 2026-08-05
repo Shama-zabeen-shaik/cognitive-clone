@@ -9,8 +9,9 @@ from app.storage.db import init_db
 
 @pytest.fixture(autouse=True)
 def temp_db(tmp_path):
-    init_db(str(tmp_path / "test.db"))
-    yield
+    path = tmp_path / "test.db"
+    init_db(str(path))
+    yield path
 
 
 @pytest.fixture

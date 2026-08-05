@@ -28,6 +28,10 @@ dev = [
   "ruff>=0.5",
   "mypy>=1.10",
 ]
+npu = [
+  "onnx>=1.16",
+  "onnxruntime>=1.20",
+]
 
 [project.scripts]
 seventh-sense = "app.cli:main"

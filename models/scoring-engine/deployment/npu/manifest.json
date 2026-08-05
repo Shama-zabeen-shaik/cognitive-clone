@@ -1,0 +1,105 @@
+{
+  "schema_version": "1.0",
+  "created_at": "2026-08-05T23:45:58.279437+00:00",
+  "model_path": "seventh_sense_multi_target.onnx",
+  "model_sha256": "d673a5af1dfc1663bc42bb41eb771e6fe124b69cf948be4ad90b3a98f9a48343",
+  "opset": 17,
+  "feature_names": [
+    "typing_rate",
+    "typing_error_rate",
+    "mouse_distance",
+    "mouse_click_count",
+    "idle_ratio",
+    "application_switch_count",
+    "context_switch_rate",
+    "continuous_work_minutes",
+    "minutes_since_break",
+    "phone_unlock_count",
+    "phone_screen_minutes",
+    "notification_count",
+    "notification_interaction_count",
+    "phone_motion_level",
+    "person_present_ratio",
+    "slouch_score_mean",
+    "head_forward_score_mean",
+    "posture_variability",
+    "restlessness_score",
+    "away_from_desk_ratio",
+    "screen_distance_mean_cm",
+    "screen_distance_min_cm",
+    "too_close_ratio",
+    "ambient_temperature_mean_c",
+    "knob_self_report",
+    "heart_rate_mean",
+    "heart_rate_delta_from_baseline",
+    "heart_rate_variability",
+    "movement_level",
+    "wear_detected_ratio",
+    "meeting_within_15_minutes",
+    "time_of_day_sin",
+    "time_of_day_cos",
+    "workload_duration_minutes"
+  ],
+  "inputs": {
+    "features": "float32[1,34] finite values",
+    "missing_mask": "float32[1,34] 0/1"
+  },
+  "output": {
+    "probabilities": [
+      "overload_binary",
+      "fatigue_binary",
+      "focus_decline_binary"
+    ]
+  },
+  "source_models": [
+    {
+      "target": "overload_binary",
+      "model_id": "m-c545c7ff6d4b",
+      "run_id": "run-13a9706403d5",
+      "algorithm": "logistic_regression",
+      "substitutes_active_model_id": null
+    },
+    {
+      "target": "fatigue_binary",
+      "model_id": "m-6548a3ecef72",
+      "run_id": "run-b34bf3489be4",
+      "algorithm": "logistic_regression",
+      "substitutes_active_model_id": "m-df8829d56eea"
+    },
+    {
+      "target": "focus_decline_binary",
+      "model_id": "m-95d8b20087c8",
+      "run_id": "run-b34bf3489be4",
+      "algorithm": "logistic_regression",
+      "substitutes_active_model_id": null
+    }
+  ],
+  "fidelity": {
+    "overload_binary": {
+      "mae": 1.3645147333940124e-06,
+      "p95": 5.123663042019833e-06,
+      "p99": 9.389665417952618e-06,
+      "max_abs": 2.0551201726060064e-05
+    },
+    "fatigue_binary": {
+      "mae": 4.899892853793108e-07,
+      "p95": 1.5505353253980614e-06,
+      "p99": 2.4256613426199003e-06,
+      "max_abs": 3.937630089073663e-06
+    },
+    "focus_decline_binary": {
+      "mae": 6.360684456558434e-06,
+      "p95": 2.654193216544698e-05,
+      "p99": 3.3473467904726605e-05,
+      "max_abs": 4.705411099781287e-05
+    }
+  },
+  "fidelity_gate": {
+    "max_abs_error": 0.0001,
+    "passed": true
+  },
+  "runtime_evidence": {
+    "cpu_onnxruntime": "verified",
+    "qnn_hexagon": "not_yet_profiled_on_local_snapdragon"
+  }
+}

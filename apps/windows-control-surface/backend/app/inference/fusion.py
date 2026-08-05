@@ -22,7 +22,11 @@ def fuse_dashboard_scores(
             weighted_sum += p * weight
             weight_total += abs(weight)
         if weight_total == 0:
-            scores[score_name] = 0.0
+            # With no model evidence, risk scores are zero while inverted
+            # wellness scores (for example focus stability) remain healthy.
+            # Treating an absent focus model as 0% stability caused a false
+            # "unstable focus" hardware indication during cold start.
+            scores[score_name] = 100.0 if cfg.get("invert") else 0.0
             continue
         raw = weighted_sum / weight_total
         if cfg.get("invert"):

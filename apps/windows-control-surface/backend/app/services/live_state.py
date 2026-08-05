@@ -19,6 +19,7 @@ import yaml
 from app.core.paths import backend_config_dir
 from app.features.signal_normalization import normalize_for_model
 from app.features.windowing import SignalWindowBuffer, WindowConfig
+from app.inference.accelerated_backend import MultiTargetOnnxBackend
 from app.inference.backend import InferenceBackend
 from app.inference.fusion import fuse_dashboard_scores
 from app.inference.intervention_rules import InterventionRuleEngine
@@ -47,8 +48,14 @@ def _load_yaml(path) -> dict:
 
 
 class LiveStateService:
-    def __init__(self, inference_backend: InferenceBackend) -> None:
+    def __init__(
+        self,
+        inference_backend: InferenceBackend,
+        accelerated_backend: MultiTargetOnnxBackend | None = None,
+    ) -> None:
         self.inference_backend = inference_backend
+        self.accelerated_backend = accelerated_backend
+        self.selected_inference_provider = inference_backend.name
         self.window_buffer = SignalWindowBuffer(config=WindowConfig())
         self.device_states: dict[str, DeviceState] = {}
         self.smoother = EmaSmoother(alpha=self._training_config()["smoothing"]["ema_alpha_default"])
@@ -198,13 +205,35 @@ class LiveStateService:
         target_feature_coverage: list[float] = []
         active_model_for_explain = None
         with session_scope() as session:
+            active_metadata = {
+                target.value: registry.get_active_model(session, target.value)
+                for target in TargetName
+            }
+            active_model_ids = {
+                target: (metadata.model_id if metadata is not None else None)
+                for target, metadata in active_metadata.items()
+            }
+            accelerated_probabilities = None
+            if self.accelerated_backend is not None and self.accelerated_backend.functional:
+                if self.accelerated_backend.compatible_with(active_model_ids):
+                    try:
+                        accelerated_probabilities = self.accelerated_backend.timed_predict(window_row)
+                        self.selected_inference_provider = self.accelerated_backend.name
+                    except Exception:  # noqa: BLE001 - preserve the verified CPU fallback
+                        logger.exception("Accelerated inference failed; using sklearn CPU fallback")
+                        self.selected_inference_provider = self.inference_backend.name
+                else:
+                    self.selected_inference_provider = self.inference_backend.name
             for target in TargetName:
-                model_meta = registry.get_active_model(session, target.value)
+                model_meta = active_metadata[target.value]
                 if model_meta is None:
                     continue
                 pipeline = self._get_model(model_meta.model_id, model_meta.artifact_path)
                 row = pd.DataFrame([{f: window_row.get(f, float("nan")) for f in model_meta.feature_list}])
-                proba = self.inference_backend.timed_predict_proba(pipeline, row)
+                if accelerated_probabilities is not None and target.value in accelerated_probabilities:
+                    proba = accelerated_probabilities[target.value]
+                else:
+                    proba = self.inference_backend.timed_predict_proba(pipeline, row)
                 target_probabilities[target.value] = proba
                 observed = sum(
                     1
@@ -330,7 +359,8 @@ _service: LiveStateService | None = None
 def get_live_state_service() -> LiveStateService:
     global _service
     if _service is None:
+        from app.inference.accelerated_backend import get_accelerated_backend
         from app.inference.backend import get_default_backend
 
-        _service = LiveStateService(get_default_backend())
+        _service = LiveStateService(get_default_backend(), get_accelerated_backend())
     return _service

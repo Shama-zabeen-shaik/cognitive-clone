@@ -9,13 +9,10 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.data.adapters import ADAPTER_REGISTRY
-from app.inference.backend import OnnxRuntimeBackend, QualcommBackend, SklearnBackend
 from app.models import registry
 from app.schemas.models import TargetName
 from app.services.live_state import get_live_state_service
 from app.services.websocket_hub import hub
-
-_DIAGNOSTIC_BACKENDS = [SklearnBackend(), OnnxRuntimeBackend(), QualcommBackend()]
 
 
 def build_system_status(session: Session) -> dict:
@@ -27,7 +24,7 @@ def build_system_status(session: Session) -> dict:
     except Exception:  # noqa: BLE001
         db_ok = False
 
-    active_models = {}
+    active_models: dict[str, str | None] = {}
     for target in TargetName:
         model = registry.get_active_model(session, target.value)
         active_models[target.value] = model.model_id if model else None
@@ -43,6 +40,17 @@ def build_system_status(session: Session) -> dict:
 
     sim = get_simulation_engine()
 
+    accelerated_status = (
+        live.accelerated_backend.status(active_models)
+        if live.accelerated_backend is not None
+        else {"name": "accelerated_multi_target", "functional": False, "reason": "not configured"}
+    )
+    selected_status = (
+        accelerated_status
+        if live.selected_inference_provider == accelerated_status["name"]
+        else live.inference_backend.status()
+    )
+
     return {
         "backend_status": "ok",
         "active_models": active_models,
@@ -56,8 +64,8 @@ def build_system_status(session: Session) -> dict:
         "missing_sensors": missing_sensors,
         "simulation": sim.status(),
         "runtime_diagnostics": {
-            "available_providers": [b.status() for b in _DIAGNOSTIC_BACKENDS],
-            "selected_provider": live.inference_backend.status(),
+            "available_providers": [live.inference_backend.status(), accelerated_status],
+            "selected_provider": selected_status,
         },
         "generated_at": now,
     }

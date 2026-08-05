@@ -3,13 +3,18 @@ register -> activate -> inference -> dashboard state response."""
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi.testclient import TestClient
 
 from app.core.paths import sample_data_path
 from app.main import app
+from app.storage import db as storage_db
+from app.storage.db import session_scope
+from app.storage.orm import TrainingRunRecord
 
 
-def test_full_vertical_slice():
+def test_full_vertical_slice(temp_db: Path):
     with TestClient(app) as client:
         dataset_path = str(sample_data_path())
 
@@ -72,3 +77,10 @@ def test_full_vertical_slice():
         state = r.json()
         assert "cognitive_load" in state
         assert state["source_mode"] in ("live", "recorded", "simulated")
+
+    # The lifespan hook must retain pytest's explicitly configured temporary
+    # database rather than leaking the training run into the live registry.
+    with session_scope() as session:
+        assert session.get(TrainingRunRecord, run_id) is not None
+    assert storage_db._engine is not None
+    assert Path(storage_db._engine.url.database).resolve() == temp_db.resolve()

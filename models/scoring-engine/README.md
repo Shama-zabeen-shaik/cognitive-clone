@@ -2,8 +2,8 @@
 
 The fusion/scoring model that combines derived signals from all connected
 devices into cognitive-overload, fatigue, and focus-decline estimates,
-intended to eventually run on-device on the Snapdragon X Elite NPU (see
-"Runtime status" below — CPU-only today).
+with a portable, fidelity-gated ONNX candidate for Snapdragon X Elite NPU
+deployment. Local Hexagon execution is not claimed until QNN profiling passes.
 
 **Status:** ML training/evaluation/registry pipeline implemented and
 runnable. Model code and configuration live in
@@ -17,6 +17,7 @@ conceptually to the scoring engine rather than to the API application:
 |---|---|
 | [`../../apps/windows-control-surface/backend/configs/`](../../apps/windows-control-surface/backend/configs/) | Versioned YAML: canonical feature schema, SWELL-KW mapping, training config, intervention thresholds, simulation scenarios |
 | [`artifacts/`](artifacts/) | Serialized (joblib) trained model files, one per registered model — gitignored |
+| [`deployment/npu/`](deployment/npu/) | Portable multi-target ONNX artifact and hash/fidelity manifest |
 | [`reports/`](reports/) | Training run reports — gitignored |
 
 Three targets are trained (`overload_binary`, `fatigue_binary`,
@@ -30,9 +31,15 @@ training/evaluation/registry workflow and
 
 ## Runtime status
 
-Inference currently runs via `SklearnBackend` (CPU, `app/inference/backend.py`).
-`OnnxRuntimeBackend` and `QualcommBackend` are explicit, non-functional
-placeholders for the future NPU path — see
-[`../../docs/edge-first-architecture.md`](../../docs/edge-first-architecture.md).
-No NPU execution is claimed anywhere in this codebase; the System & Device
-Status dashboard page reports the actually-selected provider.
+The verified fallback remains `SklearnBackend` on CPU. The portable ONNX graph
+uses fixed-batch `[1, 34]` inputs, combines all three targets, reproduces
+fold-specific missing-value handling and
+isotonic calibration with standard tensor operations, and passed a maximum
+absolute probability-error gate of `0.0001`.
+
+`MultiTargetOnnxBackend` selects QNN only when the local process exposes
+`QNNExecutionProvider`, the model hash and fidelity manifest pass, session
+creation actually selects QNN, and source model IDs match the active registry.
+Otherwise it keeps sklearn selected and exposes the precise fallback reason in
+`/api/v1/system/status`. See
+[`../../docs/snapdragon-npu-validation.md`](../../docs/snapdragon-npu-validation.md).

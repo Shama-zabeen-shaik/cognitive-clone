@@ -34,8 +34,11 @@ the fusion/scoring model's inference. [QUAD](https://github.com/CBN-AI-TEAM/QUAD
   CPU, GPU, or NPU, via QUAD's `orchestrate_workload` tool, once there is more
   than one candidate execution target.
 
-This integration is not yet implemented — TBD once the scoring engine exists
-in a convertible form (ONNX or equivalent). See
+The convertible multi-target ONNX graph and provider-aware backend are now
+implemented. ONNX CPU parity is verified; local QNN conversion/profiling and
+native ARM64 CPU-versus-Hexagon measurements remain the promotion gate. The
+runtime will not silently fall back and call the result NPU execution. See
+[`snapdragon-npu-validation.md`](snapdragon-npu-validation.md) and
 [`models/scoring-engine/README.md`](../models/scoring-engine/README.md).
 
 ## Non-goals
