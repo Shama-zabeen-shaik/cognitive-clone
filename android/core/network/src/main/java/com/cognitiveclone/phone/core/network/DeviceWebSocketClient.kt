@@ -28,21 +28,21 @@ sealed interface SocketEvent {
 }
 
 /**
- * Thin OkHttp WebSocket wrapper around the device-channel protocol
- * (WS /api/v1/devices/phone/ws). [connect] returns a cold [Flow] of
- * [SocketEvent]s; the underlying connection lives for as long as that flow
- * is collected (closed automatically on cancellation via [awaitClose]).
+ * WebSocket implementation of [DeviceTransport] (USB/ADB-reverse and Wi-Fi
+ * modes). [connect] returns a cold [Flow] of [SocketEvent]s; the underlying
+ * connection lives for as long as that flow is collected (closed automatically
+ * on cancellation via [awaitClose]).
  *
  * This class only speaks the wire protocol — reconnect/backoff policy,
  * offline queue draining, and heartbeats-on-a-timer belong to
  * `data.ConnectionRepository`, which is the next layer up.
  */
-class DeviceWebSocketClient @Inject constructor(private val okHttpClient: OkHttpClient) {
+class DeviceWebSocketClient @Inject constructor(private val okHttpClient: OkHttpClient) : DeviceTransport {
 
     @Volatile
     private var webSocket: WebSocket? = null
 
-    fun connect(url: String): Flow<SocketEvent> = callbackFlow {
+    override fun connect(url: String): Flow<SocketEvent> = callbackFlow {
         val request = Request.Builder().url(url).build()
         val listener = object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
@@ -76,19 +76,19 @@ class DeviceWebSocketClient @Inject constructor(private val okHttpClient: OkHttp
         }
     }
 
-    fun sendRegister(frame: RegisterFrame): Boolean = send(ProtocolJson.encodeToString(RegisterFrame.serializer(), frame))
+    override fun sendRegister(frame: RegisterFrame): Boolean = send(ProtocolJson.encodeToString(RegisterFrame.serializer(), frame))
 
-    fun sendEvent(frame: EventFrame): Boolean = send(ProtocolJson.encodeToString(EventFrame.serializer(), frame))
+    override fun sendEvent(frame: EventFrame): Boolean = send(ProtocolJson.encodeToString(EventFrame.serializer(), frame))
 
-    fun sendEventBatch(frame: EventBatchFrame): Boolean =
+    override fun sendEventBatch(frame: EventBatchFrame): Boolean =
         send(ProtocolJson.encodeToString(EventBatchFrame.serializer(), frame))
 
-    fun sendHeartbeat(frame: HeartbeatFrame): Boolean = send(ProtocolJson.encodeToString(HeartbeatFrame.serializer(), frame))
+    override fun sendHeartbeat(frame: HeartbeatFrame): Boolean = send(ProtocolJson.encodeToString(HeartbeatFrame.serializer(), frame))
 
-    fun sendCommandAck(frame: CommandAckFrame): Boolean =
+    override fun sendCommandAck(frame: CommandAckFrame): Boolean =
         send(ProtocolJson.encodeToString(CommandAckFrame.serializer(), frame))
 
-    fun close(code: Int = NORMAL_CLOSURE_CODE, reason: String = "client closing") {
+    override fun close(code: Int = NORMAL_CLOSURE_CODE, reason: String = "client closing") {
         webSocket?.close(code, reason)
         webSocket = null
     }
@@ -96,6 +96,6 @@ class DeviceWebSocketClient @Inject constructor(private val okHttpClient: OkHttp
     private fun send(text: String): Boolean = webSocket?.send(text) ?: false
 
     companion object {
-        const val NORMAL_CLOSURE_CODE = 1000
+        const val NORMAL_CLOSURE_CODE = DeviceTransport.NORMAL_CLOSURE_CODE
     }
 }

@@ -37,6 +37,13 @@ class Settings(BaseSettings):
     device_pairing_token: str | None = None
     device_command_ack_timeout_seconds: float = 15.0
 
+    # Bluetooth RFCOMM bridge (app/services/bluetooth_bridge.py).
+    # Set to true to accept phone connections over Bluetooth Classic (no USB
+    # cable required). Requires pybluez2 to be installed and a Bluetooth
+    # adapter to be present. Disabled by default so the app starts cleanly
+    # on machines without Bluetooth hardware.
+    bluetooth_enabled: bool = False
+
 
 _settings: Settings | None = None
 

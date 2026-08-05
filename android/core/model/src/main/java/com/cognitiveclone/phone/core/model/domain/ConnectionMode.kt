@@ -16,4 +16,7 @@ enum class ConnectionMode {
 
     @SerialName("wifi")
     WIFI,
+
+    @SerialName("bluetooth")
+    BLUETOOTH,
 }

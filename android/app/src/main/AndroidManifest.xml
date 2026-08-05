@@ -6,6 +6,23 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
+    <!-- Bluetooth Classic (RFCOMM) transport — no cable required.
+         API < 31: install-time permissions only.
+         API ≥ 31: BLUETOOTH_CONNECT is a runtime permission (needed to
+         connect to a paired device and read its name); BLUETOOTH_SCAN is
+         only needed for active discovery, which we skip — we only read the
+         already-paired set via BluetoothAdapter.getBondedDevices(). -->
+    <uses-permission android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN"
+        android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"
+        android:minSdkVersion="31" />
+
+    <!-- Declare that Bluetooth is used but not required (app works fine
+         in USB/ADB or Wi-Fi mode without it). -->
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+
     <application
         android:name=".CognitiveCloneApp"
         android:allowBackup="false"
