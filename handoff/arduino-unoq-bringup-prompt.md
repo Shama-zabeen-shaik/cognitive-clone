@@ -1,6 +1,6 @@
 # Handoff Prompt — Arduino UNO Q Bring-Up
 
-Last updated: 2026-08-03. Paste the whole file into a new session to resume work.
+Last updated: 2026-08-05. Paste the whole file into a new session to resume work.
 
 ---
 
@@ -489,20 +489,58 @@ Lab. All seven GitHub releases (0.3.2 → 0.9.0) publish **zero binary assets**.
 10. **Identity of host USB device `VID_045E&PID_00CB`** (Microsoft-vendor HID in the baseline).
     Harmless — it is in the baseline so diffs exclude it.
 11. **Sensor units for thermo and distance.** Do not assume until observed.
-12. **Where App Lab stores or exports projects — STILL UNVERIFIED on this installation.**
+12. **Where App Lab stores or exports projects — PARTIALLY PROMOTED, 2026-08-03.**
 
-    *Documented, not observed:* Arduino documentation and release coverage state that App Lab
-    projects are stored directly on the UNO Q board rather than on the host, and that App Lab
-    provides one-click Export / Import producing standard `.zip` archives.
+    *Originally:* Arduino documentation and release coverage state that App Lab projects are
+    stored directly on the UNO Q board rather than on the host, and that App Lab provides
+    one-click Export / Import producing standard `.zip` archives. Neither claim was confirmed on
+    this installation at the time this item was written.
 
-    *Status here:* **neither claim has been confirmed on our installed App Lab 0.9.0.** Third-party
-    and vendor documentation is a strong indication, not evidence about this machine. Do not write
-    "source lives on the board" as fact, and do not filesystem-hunt on the host on the strength of
-    it.
+    *Promoted — the Export/Import mechanism itself.* Both promotion criteria below were met, twice
+    over. Export was used to capture the Blink RouterBridge baseline and, separately,
+    `stage2-notify-test`; both archives were committed and sha256-verified byte-identical to the
+    App Lab export. Both were then re-imported from the **committed repository copy** (not the
+    live App Lab project) and put through the full recovery procedure — checkout, import, build,
+    upload, run — reaching a clean LED blink for the baseline and
+    `STAGE2_NOTIFY_PASS consecutive=60 gaps=0` for Stage 2. **App Lab's Export/Import mechanism is
+    VERIFIED**: it produces a usable archive, and that archive reliably reproduces full working
+    function on re-import.
 
-    **Promotion criteria:** (a) observe an Export/Download control in the installed UI; (b) use it
-    and inspect the resulting archive's contents. Only then does the storage model become verified,
-    and only for what the archive actually demonstrates.
+    *Still open — the storage-location claim specifically.* Whether App Lab's canonical, live
+    project source resides on the board rather than the host, as opposed to merely being
+    exportable to a `.zip`, was not directly inspected (no filesystem comparison between board and
+    host was performed) and remains a separate, narrower claim from the mechanism itself. Do not
+    write "source lives on the board" as settled fact on this evidence alone.
+
+    **Promotion criteria (original, satisfied for the mechanism):** (a) observe an Export/Download
+    control in the installed UI — done; (b) use it and inspect the resulting archive's contents —
+    done, twice, with recovery exercised through to function each time.
+
+13. **Multi-argument RouterBridge delivery is documented but not yet observed.**
+
+    The official Bridge API Reference gives variadic signatures — `Bridge.notify(str, *args)` on
+    the Python side, `Bridge.notify(String, Args...)` on the sketch side — but every example this
+    project has executed uses exactly one argument: Blink's `set_led_state(bool)`, Stage 2's
+    `mcu_tick(counter)` / `on_mcu_tick(counter)`. No verified source in this project has shown a
+    multi-argument `notify()`/`provide()` call actually executing successfully.
+
+    Stage 3 is the first test of:
+
+    ```
+    Bridge.notify("mcu_event", event_seq, last_ack);
+    ```
+
+    with:
+
+    ```python
+    def on_mcu_event(seq, last_ack):
+    ```
+
+    **If Stage 3 fails before the first valid `RT` line, treat multi-argument packing/unpacking as
+    a primary suspect** rather than assuming the acknowledgment gate or `provide_safe()` failed. A
+    failure at build, upload, or the very first event — as opposed to a `SEQ_GAP`, `ACK_MISMATCH`,
+    or `STALL` partway through the 30 trips — is the signal that points here specifically, since
+    the gate and `provide_safe()` mechanisms only get exercised once an event is already flowing.
 
 ---
 
@@ -540,8 +578,8 @@ integration, so a failure at any point has one obvious suspect.
 | --- | --- | --- |
 | **1** | Official Blink example, unmodified — Python → STM32 | **COMPLETE 2026-08-03** — recovery verified |
 | **2** | STM32 → Python event notification | **PASS 2026-08-03** |
-| **3** | Bidirectional RouterBridge validation | **NEXT** |
-| **4** | **Windows AI ↔ Board Python integration (B5)** | Not started — largest unknown |
+| **3** | Bidirectional RouterBridge validation | **COMPLETE 2026-08-04** — recovery verified |
+| **4** | **Windows AI ↔ Board Python integration (B5)** | **PARTIAL 2026-08-05** — board→Windows ingestion proven (direct LAN); Windows→board control not yet integrated |
 | **5** | Pixels module | Not started |
 | **6** | Buttons module | Not started |
 | **7** | Knob module | Not started |
@@ -712,6 +750,119 @@ latter has both the artifact *and* the preservation rules protecting it correct.
 **`baseline/` and `firmware/arduino-unoq/apps/stage2-notify-test/` are now both frozen.** Stage 3
 works on a fresh App Lab copy and a new repository path.
 
+### STAGE 3 RESULT — PASS, 2026-08-04
+
+Five attempts, two independent defects found and fixed in isolation, one variable changed per
+attempt throughout. Full detail in `feedback/issue-log.md`, CC-027 and CC-028; summarized here.
+
+| Attempt | Change under test | Result |
+| --- | --- | --- |
+| 1 | Two-argument `Bridge.notify("mcu_event", event_seq, last_ack)` / `def on_mcu_event(seq, last_ack)` | FAIL — `STALL last_seq=NONE`; no event ever reached Python |
+| 2 | Packed single-argument `notify()`/`provide()`, isolating multi-argument delivery as a variable | FAIL — identical `STALL`; ruled out multi-argument packing as the sole cause |
+| 3 | Boolean-gated readiness handshake, `start_roundtrip(uint32_t ignored)` | FAIL — `ValueError: Wrong type parameter in position: 0`, before the handler ever ran |
+| 4 | `start_roundtrip(bool start)` / `Bridge.call("start_roundtrip", True)` | FAIL at `ack_event(uint32_t seq)` — same wire-type error, one call later; readiness handshake, gate, and packed transport all confirmed working up to that point |
+| 5 | `ack_event(int32_t seq)` — signed parameter, per the `unpackable<T>()` overload rule sourced from `hideakitai/MsgPack` (CC-028) | **PASS** |
+
+Final token:
+
+```
+STAGE3_ROUNDTRIP_PASS trips=30 gaps=0 ack_rpc_ms_min=5.0 mean=6.2 max=7.4
+```
+
+**Verified by attempt 5.** The Boolean readiness handshake (`start_roundtrip`) executes correctly
+and gates the MCU's first emission — closing the attempt-1/2 stall. Packed single-argument
+`mcu_event` delivery (seq and last_ack packed into one uint32_t, 16 bits each) works. `provide_safe()`
+is proven for the first time in this project, by both `start_roundtrip` and `ack_event`. Sequence
+continuity held from 0 through 30 with zero gaps, and every event after the anchor echoed the
+previous acknowledged sequence — the acknowledgment gate itself is proven, not merely the plumbing
+around it. Thirty complete causal closures passed. Acknowledgment RPC latency: 5.0 ms min, 6.2 ms
+mean, 7.4 ms max — informational only, per the original Stage 3 criteria; not a full-system
+round-trip figure.
+
+**Export and reconciliation — DONE, 2026-08-04.** `stage3-roundtrip-test.zip` exported from App
+Lab: sha256 `119bbb4f1f65a02b1ddedd605adb11a32aaea0092123de0209db49cf9fbd2197`, 167962 bytes,
+modified 2026-08-04 13:50:14. Reconciled file-by-file against the working tree: `app.yaml`,
+`sketch/sketch.yaml`, and `python/main.py` were already byte-identical. `sketch/sketch.ino` was
+**not** — the exported file (what was actually built, uploaded, and run) is missing the two
+explanatory comment blocks the working-tree draft carried for the `int32_t` fix and the
+`start_roundtrip` rationale; the code itself — types, logic, structure — is identical. The working
+tree has been overwritten to match the export exactly, since the export is the artifact that was
+actually verified, not the annotated draft. `README.md` and `assets/docs_assets/` — inherited
+unmodified from the Blink example, never edited for Stage 3 — were absent from the working tree
+and have been added from the export. The `.zip` itself is vendored at
+`firmware/arduino-unoq/apps/stage3-roundtrip-test.zip`, sha256-confirmed byte-identical to the
+original download.
+
+#### Stage 3 recovery — VERIFIED 2026-08-04
+
+```
+commit  762f06f   firmware: commit verified Stage 3 RouterBridge round-trip test
+tag     unoq-stage3-roundtrip -> 762f06f
+sha256  119BBB4F1F65A02B1DDEDD605ADB11A32AAEA0092123DE0209DB49CF9FBD2197
+        (stage3-roundtrip-test.zip — committed copy byte-identical to the App Lab export)
+```
+
+Imported the **committed** archive, not the live App Lab project. Build, upload, startup, the
+readiness handshake, and the full acknowledgment-gated round trip all passed: 30 causal closures,
+zero gaps, `STAGE3_ROUNDTRIP_PASS trips=30 gaps=0 ack_rpc_ms_min=5.6 mean=6.5 max=8.2`, clean
+shutdown, no errors.
+
+**Confirms, from the committed archive rather than the live App Lab project — not merely
+re-observed in the same session that originally passed:** `STAGE3_START_RPC_OK` (readiness
+handshake), sequence continuity 0 through 30, every event echoing the preceding acknowledgment,
+packed single-argument `mcu_event` delivery, both `provide_safe()` handlers (`start_roundtrip`,
+`ack_event`), and the Python-`int` → C++ `int32_t` binding fix from CC-028.
+
+**`firmware/arduino-unoq/apps/stage3-roundtrip-test/` is now frozen**, same as `baseline/` and
+`stage2-notify-test/`. Stage 4 (B5) works on a fresh path.
+
+**What Stage 3 does not prove.** Modulino hardware, B5 (Windows application ↔ board Python
+transport), or throughput beyond the ~1 Hz gated rate exercised here.
+
+### STAGE 4 (B5-A) RESULT — Board→Windows ingestion PASS, 2026-08-05
+
+B5, the largest unknown flagged since Stage 1, is **partially** resolved: the board can reliably
+reach the Windows host and post real sensor events into the existing backend. Windows→board
+control (Pixels/Buzzer commands) is a separate, still-open piece — see BLOCKERS, B5 below.
+
+**Transport investigated in sequence, one variable at a time:**
+
+| Attempt | Transport | Result |
+| --- | --- | --- |
+| `adb reverse`, App Lab → `127.0.0.1:8899` | App Lab's own Python container connecting to the tunnel's expected endpoint | FAIL — `ConnectionRefusedError` (errno 111). Root-caused: App Lab's Python runs in a separate network namespace from the root/`adbd` namespace where `adb reverse` actually terminates the tunnel |
+| `adb reverse` via the container's own gateway, `172.25.0.1:8899` | Same tunnel, reached via the discovered default gateway instead of `127.0.0.1` | Connects (TCP handshake succeeds) but **payload never arrives** — confirmed even after adding a correct `shutdown(SHUT_WR)` + ack-wait handshake. Root cause not established; abandoned rather than pursued further |
+| Direct LAN, UNO Q Wi-Fi `192.168.1.254` → Windows Wi-Fi `192.168.1.81:8420` | Board and host on the same LAN, no `adb` involved at all | **PASS** — raw reachability, then real `POST /api/v1/signals/batch` ingestion (`status=200 body={"accepted":1}`), confirmed against actual backend request logs |
+
+Full attempt-by-attempt detail in `feedback/issue-log.md`, CC-029 and CC-030.
+
+**`adb reverse` is permanently abandoned as the transport. Direct LAN is production.**
+
+**Production forwarding architecture, verified end-to-end:**
+
+- Board-side Python builds a `LiveSignalEvent`-shaped dict per sensor event, reusing the existing
+  backend schema (`apps/windows-control-surface/backend/app/schemas/events.py` — verified from
+  source that `unit` is an unconstrained string and `source_mode` defaults to `simulated` if
+  omitted, so it is always set explicitly to `live`).
+- Events go onto a bounded, in-memory queue (`FORWARD_QUEUE_MAXSIZE = 200`, oldest evicted on full)
+  from the main `loop()` thread — pure enqueue, no I/O, no blocking.
+- A single daemon worker thread owns all HTTP activity: collects a batch
+  (`FORWARD_BATCH_MAXSIZE = 25`, up to a `FORWARD_FLUSH_INTERVAL_S = 1.0` s collection window),
+  then `POST`s it with bounded retry (`FORWARD_MAX_ATTEMPTS = 3`, backoff `0.5s`/`1.0s`,
+  `FORWARD_REQUEST_TIMEOUT_S = 3.0`), retrying only `URLError`/408/429/5xx — never ordinary 4xx.
+- Verified: all six event types (`button.helpful`, `button.not_helpful`, `knob.intensity`,
+  `distance.mm`, `thermo.celsius`, `thermo.humidity`) accepted by the real backend in one
+  controlled batch (`count=6`); separately confirmed the main loop never blocks during a sustained
+  backend outage — console `EVENT ...` lines kept printing on schedule throughout.
+
+**What this does not prove.** Windows→board commands (`pixels_state`/`buzzer_once`/`outputs_clear`)
+— registered on the board (`Bridge.provide_safe`) but nothing on the Windows side calls them yet.
+Canonical feature-name/unit alignment with the scoring pipeline — `feature_schema.v1.yaml` expects
+e.g. `screen_distance_mean_cm` in centimetres and `knob_self_report` on a 0–10 scale; the board
+currently sends `distance.mm` in millimetres and `knob.intensity` on 0–100, accepted by ingestion
+but not yet meaningful to scoring. Production-safe deployment (hardcoded LAN IP, required
+`0.0.0.0:8420` bind, firewall rule — CC-034). Graceful worker shutdown (CC-035). Knob reliability
+across runs (CC-031, intermittent, root cause unconfirmed).
+
 ### Baseline discipline — preserve every known-good state
 
 **As soon as Stage 1 passes, commit and tag it before touching anything else.**
@@ -817,7 +968,12 @@ Related: **no rollback or recovery procedure for an interrupted board update is 
 (CC-020). The update is still the right move — it aligns the on-board stack with host App Lab
 0.9.0 — but it must be treated as a release operation, not a routine click.
 
-**B5 — HIGHEST-PRIORITY BLOCKER after Stage 1. The Windows application's route to the board is
+**B5 — PARTIALLY RESOLVED 2026-08-05.** Board→Windows ingestion is proven via direct LAN (see
+STAGE 4 / B5-A result above) — the board reliably posts real sensor events into the existing
+backend. Windows→board command dispatch (Pixels/Buzzer) is not yet built; that half of B5 remains
+open. Original context, written before this was investigated, follows.
+
+**B5 (original) — HIGHEST-PRIORITY BLOCKER after Stage 1. The Windows application's route to the board is
 undesigned.**
 
 This is the largest remaining uncertainty in the entire project, and it is no longer the Arduino
@@ -866,6 +1022,12 @@ running*, and nothing above provides that.
 opening a socket, reached from Windows via `adb forward` — consistent with the `adb` process already
 observed listening on `127.0.0.1:8800`. **Still a hypothesis.** SSH-over-LAN is a documented
 alternative but adds a network dependency at a venue, which is a reliability cost on demo day.
+
+**Superseded 2026-08-05.** The `adb forward`/`reverse` hypothesis was tested directly and failed —
+see STAGE 4 (B5-A) RESULT above and CC-029. Direct LAN (the "network dependency at a venue" this
+paragraph flagged as a cost) is what actually works, and is now the production transport for
+board→Windows ingestion. This paragraph is left for historical context; do not re-attempt
+`adb reverse`/`forward` for this purpose.
 
 **B2a — Reverse direction (MCU → Linux) is unproven and unexercised by the chosen reference.**
 The canonical RouterBridge reference is App Lab's **Blink LED** example (there is no example named

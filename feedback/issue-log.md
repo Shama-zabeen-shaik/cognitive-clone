@@ -56,6 +56,15 @@ used before the official unit was available. Entries CC-005 and CC-006 originate
 | CC-024 | S2 | Vendor docs | Python Bridge constraints found only via forum, not documentation | Open |
 | CC-025 | S2 | Platform design | App Lab project source lives on the board, not the host | Open |
 | CC-026 | S2 | Vendor example | Official Blink example contradicts documented `provide_safe()` guidance | Open |
+| CC-027 | S3 | Firmware / Protocol validation | Stage 3 attempt 1 stalled before first `mcu_event`; multi-arg messaging suspected | Open |
+| CC-028 | S2 | Firmware / RouterBridge type marshalling | `uint32_t` callback parameter rejects a plain Python `int`; fixed via `int32_t` | Resolved |
+| CC-029 | S2 | Firmware / integration transport | `adb reverse` abandoned: App Lab container can't reach the tunnel; gateway path connects but drops payload | Resolved (abandoned) |
+| CC-030 | S2 | Firmware / integration transport | Direct LAN established as production board→Windows transport | Resolved |
+| CC-031 | S3 | Firmware / Modulino Knob | Knob proven functional but intermittent across runs; root cause unconfirmed | Open |
+| CC-032 | S2 | Firmware/backend integration | Arduino signal names/units accepted by ingestion but not aligned to canonical scoring features | Open |
+| CC-033 | S2 | Firmware/backend integration | Windows→board command transport (Pixels/Buzzer) not yet integrated | Open |
+| CC-034 | S2 | Firmware/backend integration / deployment | Current transport config not production-safe (bind address, firewall, hardcoded IP) | Open |
+| CC-035 | S3 | Firmware/backend integration | Daemon forwarding worker has no verified graceful shutdown hook | Open |
 
 ---
 
@@ -857,6 +866,314 @@ precedent.
 **Recommendation to vendor.** Either use `provide_safe()` in the example, or annotate it explaining
 why `provide()` is acceptable for this specific case. Right now the two official sources disagree
 with no indication which governs.
+
+---
+
+## CC-027 — Stage 3 attempt 1 stalled before first `mcu_event`; multi-argument RouterBridge messaging suspected
+
+Severity S3. Area: Firmware / RouterBridge protocol validation. Status: Open. Raised 2026-08-04.
+
+**Context.** First execution of Stage 3, the acknowledgment-gated RouterBridge round-trip test
+(`stage3-roundtrip-test`).
+
+**Observed.**
+
+```
+Build:          PASS
+Upload:         PASS
+Python startup: PASS
+
+STAGE3_RT_READY target=30
+STAGE3_ROUNDTRIP_FAIL reason=STALL last_seq=NONE waited_s=10.1
+```
+
+No `RT` lines were ever produced.
+
+**What this proves.** The Python application started successfully, Stage 3's validation logic
+executed, and stall detection worked exactly as designed — the explicit `STALL` verdict is itself
+evidence the test harness fails loudly under a hang rather than blocking indefinitely.
+
+**What was not exercised.** No `mcu_event` reached Python. `on_mcu_event()` was never invoked.
+`Bridge.call("ack_event", ...)` never executed. `ack_event()` and `provide_safe()` were never
+exercised. The acknowledgment gate was never evaluated.
+
+**Primary diagnostic hypothesis.** Stage 3 introduced the project's first use of multi-argument
+RouterBridge messaging:
+
+```cpp
+Bridge.notify("mcu_event", event_seq, last_ack);
+```
+
+with
+
+```python
+def on_mcu_event(seq, last_ack):
+```
+
+Every previously verified stage exercised single-argument messaging only —
+`Bridge.call("set_led_state", led_state)` in Stage 1, `Bridge.notify("mcu_tick", counter)` /
+`def on_mcu_tick(counter):` in Stage 2. The multi-argument packing/unpacking path — documented as
+variadic in the official Bridge API Reference but never previously executed — is therefore the
+first diagnostic suspect, not the acknowledgment-gated protocol itself.
+
+**Lesson.** Even when API documentation advertises variadic signatures, introducing multiple new,
+previously-unexercised API behaviours in the same experiment increases diagnostic ambiguity when it
+fails. Future protocol stages should isolate serialization behaviour from protocol behaviour
+whenever practical.
+
+**Status.** Observation recorded only. No conclusion is made that RouterBridge has a
+multi-argument defect. Further controlled experiments are required.
+
+---
+
+## CC-028 — RouterBridge rejected a Python `int` against a C++ `uint32_t` callback parameter; `bool` succeeded
+
+Severity S2. Area: Firmware / RouterBridge type marshalling. Status: Resolved 2026-08-04.
+Raised 2026-08-04.
+
+**Context.** Stage 3 attempt 4 exercised `ack_event(uint32_t seq)` for the first time, via
+`Bridge.call("ack_event", seq)` where `seq` is a plain Python `int` produced by unpacking
+`on_mcu_event`'s packed payload. The identical single-argument call shape had just succeeded one
+line earlier for `start_roundtrip(bool start)` with `Bridge.call("start_roundtrip", True)`.
+
+**Observed.**
+
+```
+STAGE3_START_RPC_OK
+ValueError: Request 'ack_event' failed:
+Wrong type parameter in position: 0 (253)
+```
+
+**Root cause, sourced from primary library code, not inferred from the failure alone.**
+`Bridge.provide_safe()` dispatches through `arduino-libraries/Arduino_RPClite`. Its
+`RpcFunctionWrapper` (`src/wrapper.h`) deduces each callback's parameter types from the registered
+C++ function signature and validates the incoming MessagePack value against that exact type via
+`deserialize_single<T>()` (`src/rpclite_utils.h`), which calls `unpacker.unpackable(value)` — the
+literal source of the `"Wrong type parameter in position: "` error text. That check is implemented
+in the `hideakitai/MsgPack` library (`MsgPack/Unpacker.h`, declared as `Arduino_RPClite`'s
+`MsgPack (>=0.4.2)` dependency), which provides two distinct `unpackable<T>()` overloads selected
+by `std::is_signed<T>`:
+
+- **Unsigned target types** (`uint32_t` among them) accept only the MessagePack *unsigned* integer
+  wire-format family (`UInt7`/`UInt8`/`UInt16`/`UInt32`/`UInt64`); every other wire tag, including
+  the signed family, falls through to `return false`.
+- **Signed target types** (`int`, `int32_t`, etc.) accept *both* the signed and the unsigned
+  wire-format families, subject only to a size check.
+
+**What source inspection proves, versus what remains inferred.** The `unpackable<T>()` overload
+rule above — unsigned targets accept only the unsigned wire-format family, signed targets accept
+both — is read directly from `hideakitai/MsgPack` source and is not in question. Which wire tag
+Python's msgpack encoder actually attached to `seq` in this run **was not directly captured**; no
+wire-level sniff was performed, so that specific fact remains inferred, not observed. The
+source-proven rule is consistent with Python having used the signed family, since that is the one
+case the unsigned-only `uint32_t` overload would reject while `bool` — governed by its own
+dedicated wire type, unrelated to either integer family — still succeeds. `int32_t` is expected to
+work regardless of which specific family Python used, since the signed overload accepts both; a
+pass on attempt 5 corroborates the fix without by itself pinpointing the exact wire tag Python
+sent.
+
+**Sources (primary, fetched directly).**
+
+- `https://github.com/arduino-libraries/Arduino_RPClite` — `src/rpclite_utils.h`, `src/wrapper.h`
+- `https://github.com/hideakitai/MsgPack` — `MsgPack/Unpacker.h`, the `unpackable<T>()` overload
+  pair
+- `https://raw.githubusercontent.com/arduino-libraries/Arduino_RPClite/main/library.properties` —
+  confirms the `MsgPack (>=0.4.2)` dependency linking the two libraries
+
+**Consequence for this project.** Any C++ callback parameter intended to receive a plain Python
+integer must be declared as a **signed** type (`int`, `int32_t`, etc.), not an unsigned type,
+regardless of whether the value itself is non-negative. `uint32_t` is not demonstrated safe for
+plain Python `int` arguments anywhere in this project; it has only ever been exercised as an
+internal MCU-side variable type and inside the packed `mcu_event` payload, never as a `Bridge.call`
+parameter type in its own right until this attempt.
+
+**Resolved 2026-08-04.** Stage 3 attempt 5 applied the fix — `ack_event(uint32_t seq)` changed to
+`ack_event(int32_t seq)`, nothing else — and passed:
+
+```
+STAGE3_ROUNDTRIP_PASS trips=30 gaps=0 ack_rpc_ms_min=5.0 mean=6.2 max=7.4
+```
+
+**Precise conclusion.** In this tested path, `int32_t` accepted the Python integer where
+`uint32_t` did not. This corroborates the general `unpackable<T>()` overload rule sourced from
+`hideakitai/MsgPack` — signed C++ targets accept both signed and unsigned MessagePack integer wire
+families, unsigned targets accept only the unsigned family — but does not, by itself, independently
+confirm which specific wire tag Python's encoder used; no wire-level capture was performed. The
+practical rule for this project stands regardless: any C++ RouterBridge callback parameter
+receiving a plain Python integer must be declared as a signed type.
+
+**Independently reproduced 2026-08-04.** Stage 3 recovery testing — a fresh import of the
+committed `stage3-roundtrip-test.zip` into App Lab, not the same App Lab session that originally
+passed — reached `STAGE3_ROUNDTRIP_PASS trips=30 gaps=0 ack_rpc_ms_min=5.6 mean=6.5 max=8.2`. The
+`int32_t` fix is therefore not a one-off or session-specific result: it reproduces cleanly from a
+cold import, build, and upload.
+
+---
+
+## CC-029 — `adb reverse` abandoned as the board→Windows transport
+
+Severity S2. Area: Firmware / integration transport. Status: Resolved (abandoned in favor of
+CC-030). Raised 2026-08-05.
+
+**Context.** B5 (Windows↔board data transport) required picking a mechanism. `adb reverse` was the
+leading hypothesis, since App Lab's own `adb` process was already observed forwarding a port
+(see B5 in the handoff doc). Investigated in two steps, one variable at a time.
+
+**Step 1 — `127.0.0.1:8899` directly.** `adb -s <serial> reverse tcp:8899 tcp:8899` established;
+a Windows-side listener bound and waited. App Lab's board-side Python connected to its own
+`127.0.0.1:8899` and got `ConnectionRefusedError: [Errno 111]`. Isolated via `adb shell` (root
+namespace, not App Lab's container): a plain `python3` process in the root shell reached the same
+tunnel successfully. **Root cause: App Lab's Python runs in a separate network namespace from the
+root/`adbd` namespace where `adb reverse` actually terminates the tunnel** — the container's own
+`127.0.0.1` is a different loopback entirely, consistent with the earlier CC-024 finding that App
+Lab runs board-side Python inside a containerised launcher.
+
+**Step 2 — via the container's own default gateway, `172.25.0.1:8899`.** Read from
+`/proc/net/route` inside App Lab's own Python process (technology-agnostic — works regardless of
+container implementation). Connecting to the gateway succeeded — a real TCP handshake completed —
+but the payload never arrived (`ack=b''`, then confirmed empty again after adding a correct
+`shutdown(SHUT_WR)` + ack-wait handshake to rule out a send/close race). **Root cause not
+established.** The gateway path proves the container can reach *something* at that address, but
+not that `adb reverse`'s tunnel is bound to the interface facing the container, as opposed to only
+root's loopback.
+
+**Action.** Abandoned. Not re-attempted. See CC-030 for the replacement transport.
+
+**Recommendation to vendor.** Document whether `adb reverse` tunnels bind to all interfaces in the
+device's root network namespace or only loopback, and state plainly that App Lab's Python runs in
+its own network namespace, separate from what a plain `adb shell` session sees.
+
+---
+
+## CC-030 — Direct LAN established as the production board→Windows transport
+
+Severity S2 (positive finding). Area: Firmware / integration transport. Status: Resolved
+2026-08-05.
+
+**Context.** Following CC-029, direct LAN was tried as the fallback: UNO Q on its own Wi-Fi
+interface, Windows laptop on its own Wi-Fi interface, same `192.168.1.0/24` network, no `adb`
+involved at all.
+
+**Observed.**
+
+```
+UNO Q Wi-Fi:    192.168.1.254
+Windows Wi-Fi:  192.168.1.81
+Firewall rule:  SeventhSense B5A LAN test, inbound TCP 8900, Private profile
+```
+
+Raw reachability: App Lab Python → `192.168.1.81:8900`, exact fixed payload received byte-for-byte
+by a Windows listener bound to `0.0.0.0` (not `127.0.0.1` — must be reachable from the LAN
+interface, not just loopback). Then real ingestion: one `button.helpful` `LiveSignalEvent` POSTed
+to the actual backend at `192.168.1.81:8420/api/v1/signals/batch`, confirmed by both the board's
+own `status=200 body={"accepted":1}` and the backend's own request log
+(`192.168.1.254 ... "POST /api/v1/signals/batch HTTP/1.1" 200 OK`).
+
+**Conclusion.** Direct LAN is the production transport for board→Windows ingestion. See CC-034 for
+what is not yet production-safe about the current configuration.
+
+---
+
+## CC-031 — Knob proven functional but intermittent across runs
+
+Severity S3. Area: Firmware / Modulino Knob. Status: Open. Raised 2026-08-05.
+
+**Observed.** In one run, turning the knob produced no `EVENT knob.intensity=...` at all despite
+`module_inventory` confirming the Knob module was found. Temporary raw-value instrumentation
+(`KNOB_RAW_DEBUG`, since removed) showed raw values changing correctly within `0–100` and the
+existing clamp/change-detection logic firing correctly — `knob.set(50)` was therefore **not**
+applied, since the evidence did not support the out-of-range hypothesis that motivated it. In a
+later run, the same unmodified code produced correct, continuous `EVENT knob.intensity=...` output
+end-to-end through the forwarding worker. A subsequent regression report, prompted by a suspected
+code change, was checked by direct diff against the last known-working version and found **no
+code-level difference** in the surviving logic.
+
+**Not established.** Whether the intermittency is caused by `ModulinoKnob::begin()`'s own internal
+self-test (sourced from `arduino-libraries/Arduino_Modulino`: `begin()` writes `100`, reads back,
+and if that doesn't round-trip correctly, sets an internal `_bug_on_set` flag and writes the
+*negated* original reading instead of restoring it) producing different starting counter values on
+different runs, or something else. This is named as the leading hypothesis because it is a real,
+sourced mechanism already on record — not confirmed.
+
+**Action.** None applied. Do not call `knob.set(50)` or otherwise alter Knob initialization without
+new evidence — the one time this was considered, the raw-value evidence available at the time did
+not support it.
+
+---
+
+## CC-032 — Arduino signal names/units accepted by ingestion but not aligned to canonical scoring features
+
+Severity S2. Area: Firmware/backend integration. Status: Open. Raised 2026-08-05.
+
+**Observed, from `apps/windows-control-surface/backend` source directly, not assumed.**
+`LiveSignalEvent.unit` is an unconstrained optional string (no enum/`Literal`), so the board's
+current `signal_type`/`unit` choices (`distance.mm` in millimetres, `thermo.celsius`/
+`thermo.humidity`, `knob.intensity` on 0–100, `button.helpful`/`button.not_helpful`) are all
+schema-valid and are being accepted by `POST /api/v1/signals/batch` today.
+
+But `app/features/windowing.py` keys the real feature-aggregation path directly off `signal_type`,
+and `configs/feature_schema.v1.yaml` defines the canonical arduino-group features as
+`screen_distance_mean_cm`/`screen_distance_min_cm` (centimetres, via a dual-aggregate mapping keyed
+on the raw name `screen_distance_cm`), `ambient_temperature_mean_c` (unit spelled `celsius`, not
+`C`), and `knob_self_report` (unit `unitless_0_10`, a 0–10 scale). Separately, button feedback is
+modeled as `helpful_feedback` — a non-aggregatable boolean in the `intervention_feedback` group,
+intended to flow through `POST /interventions/{id}/feedback`, not the generic signals stream.
+
+**Impact.** None of the board's current events currently become a scored feature. They are
+recorded but functionally inert to the scoring pipeline until renamed/rescaled or adapted.
+
+**Action.** Deliberately deferred. The current names/units were preserved as-is through the B5-A
+transport-robustness work specifically to keep that work to one variable (transport) rather than
+two (transport and schema alignment). Alignment is separate, explicitly open work.
+
+---
+
+## CC-033 — Windows→board command transport not yet integrated
+
+Severity S2. Area: Firmware/backend integration. Status: Open. Raised 2026-08-05.
+
+**Observed.** The board registers three `Bridge.provide_safe()` output commands —
+`pixels_state(int32_t state_code)`, `buzzer_once(int32_t ignored)`, `outputs_clear(int32_t
+ignored)` — verified working when triggered directly (a since-removed board-side bench self-test
+exercised all six Pixels states and one buzzer tone successfully before this document's Slice 4).
+Nothing on the Windows side calls them. The board→Windows direction (CC-030) does not imply the
+reverse direction works or has even been attempted at the transport level.
+
+**Action.** Not started. Next integration slice once this documentation pass lands.
+
+---
+
+## CC-034 — Current transport configuration is not production-safe
+
+Severity S2. Area: Firmware/backend integration / deployment. Status: Open. Raised 2026-08-05.
+
+**Observed.** Three concrete gaps, each confirmed during the B5-A work:
+
+1. The backend must be bound to an interface reachable from the LAN (e.g. `0.0.0.0:8420`), not the
+   `127.0.0.1`-only default a dev server commonly uses — confirmed necessary, not yet made a
+   documented/enforced startup requirement.
+2. A Windows Firewall inbound rule for TCP `8420` (and, during testing, `8900`) on the `Private`
+   profile was required and had to be added manually — not part of any setup script.
+3. `WINDOWS_SIGNALS_URL` is a hardcoded literal (`http://192.168.1.81:8420/...`) in board-side
+   Python — tied to one laptop's current DHCP-assigned address, which can change on reconnect and
+   will not match any other machine.
+
+**Action.** None applied yet. Documented as a known gap ahead of any demo-day or multi-machine use.
+
+---
+
+## CC-035 — Daemon forwarding worker has no verified graceful shutdown hook
+
+Severity S3. Area: Firmware/backend integration. Status: Open. Raised 2026-08-05.
+
+**Observed.** The board-side forwarding worker runs as `threading.Thread(daemon=True)`. No
+shutdown/lifecycle hook was found documented or otherwise evidenced for App Lab's `App.run()` in
+anything researched this session. Consequence, stated plainly rather than papered over: on Stop,
+the daemon thread is killed abruptly along with the process — any batch still queued in
+`forward_queue`, or any HTTP request already in flight, is lost, not gracefully drained.
+
+**Action.** None applied — no shutdown API was invented to work around this. If App Lab is later
+found to expose one, wiring it in is a small follow-up, not a redesign.
 
 ---
 

@@ -16,6 +16,8 @@ verbatim.
 | App | Stage | Proves |
 | --- | --- | --- |
 | `stage2-notify-test` | 2 | STM32 → Python event delivery via `Bridge.notify()`, with the Python → STM32 path intact |
+| `stage3-roundtrip-test` | 3 | Bidirectional acknowledgment-gated RouterBridge round trip: packed single-argument events, a readiness handshake, and `provide_safe()`, proven both directions |
+| `seventh-sense-sensors` | 4 (production) | Unified six-module initialization, all five verified sensor/output modules, RouterBridge, and board→Windows ingestion over direct LAN. **Not yet exported/vendored as a frozen `.zip`** — still active development (Knob intermittency, Windows→board control open), unlike the frozen stages above. See its own [`README.md`](seventh-sense-sensors/README.md). |
 
 ## `stage2-notify-test`
 

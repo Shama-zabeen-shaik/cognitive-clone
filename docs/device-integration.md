@@ -65,13 +65,23 @@ TBD where not yet confirmed against the actual device SDK.
 
 - **Role:** Physical intervention layer — pixels, buttons, knob, distance,
   thermo, buzzer.
-- **Integration path:** Serial command protocol from the Windows control
-  surface. See
+- **Integration path:** Not a serial protocol — see correction below. MCU↔board
+  Python uses Arduino's RouterBridge (`Bridge.notify()`/`Bridge.provide_safe()`);
+  board↔Windows uses direct-LAN HTTP into the existing backend's
+  `POST /api/v1/signals/batch`. See
+  [`firmware/arduino-unoq/apps/seventh-sense-sensors/README.md`](../firmware/arduino-unoq/apps/seventh-sense-sensors/README.md)
+  and [`integration/b5-bridge/README.md`](../integration/b5-bridge/README.md).
+- **Transport:** RouterBridge (internal, MCU↔QRB2210 Linux) + direct Wi-Fi LAN,
+  board→Windows HTTP. USB serial (COM5) was investigated early on and is
+  confirmed **not** the transport in use — see
   [`shared/protocol/serial-commands.md`](../shared/protocol/serial-commands.md).
-- **Transport:** USB serial (TBD baud rate / framing — verify against device
-  SDK once firmware is written).
-- **Status:** Not started. See
-  [`firmware/arduino-unoq/README.md`](../firmware/arduino-unoq/README.md).
+  `adb reverse` was also investigated and abandoned (payload never transferred
+  through the tunnel) — direct LAN replaced it.
+- **Status:** Board→Windows event ingestion **complete and verified** (all six
+  sensor signal types land in the real backend). Windows→board command
+  dispatch (Pixels/Buzzer) and canonical feature-name/unit alignment are
+  **not yet integrated** — do not describe the Arduino integration as
+  complete. See `feedback/issue-log.md`, CC-029 through CC-035.
 
 ## See also
 
