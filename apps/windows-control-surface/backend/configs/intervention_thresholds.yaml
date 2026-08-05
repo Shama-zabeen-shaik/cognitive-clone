@@ -1,0 +1,48 @@
+# Intervention policy configuration — Seventh Sense
+# Deterministic rule-based policy (no contextual bandit yet — see
+# docs/ml-workflow.md, "Personalization roadmap").
+
+schema_version: "1.0.0"
+
+persistence:
+  # Do not trigger on one isolated high-score prediction.
+  min_consecutive_high_predictions: 3
+  # Minimum duration the smoothed score must stay above threshold before
+  # an intervention is allowed to fire.
+  min_sustained_seconds: 60
+  # Cooldown after an intervention is dismissed before another of the same
+  # category may fire.
+  cooldown_seconds: 600
+
+thresholds:
+  cognitive_load:
+    trigger_above: 70
+    category: protect_focus
+  fatigue_risk:
+    trigger_above: 65
+    category: short_break
+  focus_stability:
+    trigger_below: 35
+    category: reduce_interruptions
+  intervention_urgency:
+    trigger_above: 75
+    category: user_check_in
+
+posture_rule:
+  # Independent of the ML scores — a direct rule on the too_close_ratio
+  # feature, since it is a directly-measured physical signal.
+  too_close_ratio_trigger_above: 0.6
+  category: posture_adjustment
+
+meeting_rule:
+  category: environmental_adjustment
+  suppress_other_categories_when_meeting_within_minutes: 5
+
+categories:
+  - protect_focus
+  - posture_adjustment
+  - short_break
+  - reduce_interruptions
+  - environmental_adjustment
+  - user_check_in
+  - no_interruption

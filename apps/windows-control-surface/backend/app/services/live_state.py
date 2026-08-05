@@ -1,0 +1,263 @@
+"""Orchestrates the real-time loop: ingest LiveSignalEvents -> window/
+aggregate -> run active models -> fuse to dashboard scores -> EMA smooth ->
+evaluate intervention rules -> persist/broadcast. This is the "sense -> fuse
+-> estimate -> explain -> intervene" half of the closed loop described in
+the project brief; "verify -> personalize" is the Intervention Outcomes
+feedback loop (app/services/intervention_service.py)."""
+
+from __future__ import annotations
+
+import json
+import logging
+import math
+from collections import deque
+from datetime import UTC, datetime, timedelta
+
+import pandas as pd
+import yaml
+
+from app.core.paths import backend_config_dir
+from app.features.windowing import SignalWindowBuffer, WindowConfig
+from app.inference.backend import InferenceBackend
+from app.inference.fusion import fuse_dashboard_scores
+from app.inference.intervention_rules import InterventionRuleEngine
+from app.inference.smoothing import EmaSmoother
+from app.models import explainability, registry
+from app.models.registry import load_artifact
+from app.schemas.dashboard import CurrentState, StateHistory, StateHistoryPoint
+from app.schemas.events import DeviceState, LiveSignalEvent, SourceMode
+from app.schemas.interventions import InterventionCategory, InterventionCreate
+from app.schemas.models import TargetName
+from app.services import intervention_service
+from app.services.explanation_language import build_contributing_factors
+from app.services.websocket_hub import hub
+from app.storage.db import session_scope
+from app.storage.orm import SignalEventRecord
+
+logger = logging.getLogger(__name__)
+
+DEVICE_STALE_SECONDS = 90
+HISTORY_MAXLEN = 2000
+
+
+def _load_yaml(path) -> dict:
+    with open(path, encoding="utf-8") as fh:
+        return yaml.safe_load(fh)
+
+
+class LiveStateService:
+    def __init__(self, inference_backend: InferenceBackend) -> None:
+        self.inference_backend = inference_backend
+        self.window_buffer = SignalWindowBuffer(config=WindowConfig())
+        self.device_states: dict[str, DeviceState] = {}
+        self.smoother = EmaSmoother(alpha=self._training_config()["smoothing"]["ema_alpha_default"])
+        self.rule_engine = InterventionRuleEngine(
+            config=_load_yaml(backend_config_dir() / "intervention_thresholds.yaml")
+        )
+        self.history: deque[StateHistoryPoint] = deque(maxlen=HISTORY_MAXLEN)
+        self.session_start: datetime | None = None
+        self.current_intervention_id: str | None = None
+        self._model_cache: dict[str, object] = {}
+        self._latest_source_mode: SourceMode = SourceMode.simulated
+
+    def set_smoothing_alpha(self, alpha: float) -> None:
+        self.smoother.alpha = alpha
+
+    def reset(self) -> None:
+        """Reset live state at the start of a new simulation run/scenario."""
+        self.window_buffer = SignalWindowBuffer(config=WindowConfig())
+        self.device_states = {}
+        self.smoother.reset()
+        self.rule_engine = InterventionRuleEngine(
+            config=_load_yaml(backend_config_dir() / "intervention_thresholds.yaml")
+        )
+        self.session_start = None
+        self.current_intervention_id = None
+
+    @staticmethod
+    def _training_config() -> dict:
+        return _load_yaml(backend_config_dir() / "training.yaml")
+
+    def _get_model(self, model_id: str, artifact_path: str):
+        if model_id not in self._model_cache:
+            self._model_cache[model_id] = load_artifact(artifact_path)
+        return self._model_cache[model_id]
+
+    async def ingest_events(self, events: list[LiveSignalEvent]) -> None:
+        if not events:
+            return
+        with session_scope() as session:
+            for event in events:
+                session.add(
+                    SignalEventRecord(
+                        event_id=event.event_id,
+                        device_id=event.device_id,
+                        device_type=event.device_type.value,
+                        timestamp=event.timestamp,
+                        signal_type=event.signal_type,
+                        value=event.value,
+                        unit=event.unit,
+                        quality=event.quality,
+                        source_mode=event.source_mode.value,
+                        metadata_json=event.metadata,
+                    )
+                )
+        for event in events:
+            if self.session_start is None:
+                self.session_start = event.timestamp
+            self.window_buffer.ingest(event.signal_type, event.timestamp, event.value)
+            self.device_states[event.device_id] = DeviceState(
+                device_id=event.device_id,
+                device_type=event.device_type,
+                connected=True,
+                mode=event.source_mode,
+                last_event_timestamp=event.timestamp,
+            )
+            self._latest_source_mode = event.source_mode
+
+        await self.recompute_and_broadcast(events[-1].timestamp)
+
+    async def recompute_and_broadcast(self, now: datetime) -> CurrentState:
+        previous_intervention_id = self.current_intervention_id
+        state = self.recompute(now)
+        await hub.broadcast("dashboard.state", json.loads(state.model_dump_json()))
+        if state.current_intervention_id and state.current_intervention_id != previous_intervention_id:
+            await hub.broadcast(
+                "intervention.dispatch",
+                {"intervention_id": state.current_intervention_id, "trigger_reason": state.state_label},
+            )
+        return state
+
+    def recompute(self, now: datetime) -> CurrentState:
+        window_row = self.window_buffer.flush(now)
+        window_row["meeting_within_15_minutes"] = bool(window_row.get("meeting_within_15_minutes", 0) >= 0.5)
+        minute_of_day = now.hour * 60 + now.minute
+        window_row["time_of_day_sin"] = math.sin(2 * math.pi * minute_of_day / 1440)
+        window_row["time_of_day_cos"] = math.cos(2 * math.pi * minute_of_day / 1440)
+        if self.session_start is not None:
+            window_row["workload_duration_minutes"] = (now - self.session_start).total_seconds() / 60.0
+            window_row["continuous_work_minutes"] = window_row["workload_duration_minutes"]
+            window_row["minutes_since_break"] = window_row["workload_duration_minutes"]
+
+        target_probabilities: dict[str, float] = {}
+        active_model_for_explain = None
+        with session_scope() as session:
+            for target in TargetName:
+                model_meta = registry.get_active_model(session, target.value)
+                if model_meta is None:
+                    continue
+                pipeline = self._get_model(model_meta.model_id, model_meta.artifact_path)
+                row = pd.DataFrame([{f: window_row.get(f, float("nan")) for f in model_meta.feature_list}])
+                proba = self.inference_backend.timed_predict_proba(pipeline, row)
+                target_probabilities[target.value] = proba
+                if target == TargetName.overload_binary:
+                    active_model_for_explain = (pipeline, model_meta, row)
+
+        training_config = self._training_config()
+        raw_scores = fuse_dashboard_scores(target_probabilities, training_config["dashboard_score_fusion"])
+        smoothed_scores = {k: self.smoother.update(k, v) for k, v in raw_scores.items()}
+
+        decision = self.rule_engine.evaluate(smoothed_scores, window_row, now)
+        if decision.should_trigger and self.current_intervention_id is None:
+            with session_scope() as session:
+                factors = self._contributing_factors(active_model_for_explain)
+                out = intervention_service.create_intervention(
+                    session,
+                    InterventionCreate(
+                        estimated_state=smoothed_scores,
+                        probable_contributors=[f.feature for f in factors],
+                        category=InterventionCategory(decision.category),
+                        trigger_reason=decision.trigger_reason or "",
+                        pre_intervention_score=smoothed_scores.get("cognitive_load", 0.0),
+                        source_mode=self._latest_source_mode,
+                    ),
+                )
+                self.current_intervention_id = out.intervention_id
+            self.rule_engine.start_cooldown(decision.category, now)
+
+        factors = self._contributing_factors(active_model_for_explain)
+        freshness = {
+            d: (now - s.last_event_timestamp).total_seconds()
+            for d, s in self.device_states.items()
+            if s.last_event_timestamp is not None
+        }
+        for d, secs in freshness.items():
+            if secs > DEVICE_STALE_SECONDS:
+                self.device_states[d].connected = False
+
+        state = CurrentState(
+            cognitive_load=smoothed_scores.get("cognitive_load", 0.0),
+            fatigue_risk=smoothed_scores.get("fatigue_risk", 0.0),
+            focus_stability=smoothed_scores.get("focus_stability", 0.0),
+            intervention_urgency=smoothed_scores.get("intervention_urgency", 0.0),
+            state_label=self._state_label(smoothed_scores),
+            confidence=min(1.0, len(target_probabilities) / 3.0),
+            source_mode=self._latest_source_mode,
+            active_devices=[d for d, s in self.device_states.items() if s.connected],
+            signal_freshness_seconds=freshness,
+            top_contributing_factors=factors,
+            current_intervention_id=self.current_intervention_id,
+            recovery_status="recovering" if self.current_intervention_id else None,
+            generated_at=now,
+        )
+        self.history.append(
+            StateHistoryPoint(
+                timestamp=now,
+                cognitive_load=state.cognitive_load,
+                fatigue_risk=state.fatigue_risk,
+                focus_stability=state.focus_stability,
+                intervention_urgency=state.intervention_urgency,
+                source_mode=state.source_mode,
+            )
+        )
+        return state
+
+    def _contributing_factors(self, active_model_for_explain):
+        if active_model_for_explain is None:
+            return []
+        pipeline, model_meta, row = active_model_for_explain
+        try:
+            contributions = explainability.per_prediction_contributions(
+                pipeline, model_meta.feature_list, model_meta.algorithm, row
+            )
+        except Exception:  # noqa: BLE001
+            logger.exception("Failed to compute per-prediction contributions")
+            return []
+        return build_contributing_factors(contributions)
+
+    @staticmethod
+    def _state_label(scores: dict[str, float]) -> str:
+        load = scores.get("cognitive_load", 0)
+        fatigue = scores.get("fatigue_risk", 0)
+        focus = scores.get("focus_stability", 100)
+        if load > 70:
+            return "elevated_load"
+        if fatigue > 65:
+            return "fatigued"
+        if focus < 35:
+            return "unstable_focus"
+        return "steady"
+
+    def clear_current_intervention(self, intervention_id: str) -> None:
+        if self.current_intervention_id == intervention_id:
+            self.current_intervention_id = None
+
+    def get_history(self, minutes: int = 15) -> StateHistory:
+        cutoff = datetime.now(UTC) - timedelta(minutes=minutes)
+        points = [p for p in self.history if p.timestamp >= cutoff.astimezone(p.timestamp.tzinfo or UTC)]
+        return StateHistory(points=points)
+
+    def device_state_list(self) -> list[DeviceState]:
+        return list(self.device_states.values())
+
+
+_service: LiveStateService | None = None
+
+
+def get_live_state_service() -> LiveStateService:
+    global _service
+    if _service is None:
+        from app.inference.backend import get_default_backend
+
+        _service = LiveStateService(get_default_backend())
+    return _service
