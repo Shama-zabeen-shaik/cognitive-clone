@@ -2,6 +2,7 @@ package com.cognitiveclone.phone.core.network
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothSocket
 import android.content.Context
@@ -21,17 +22,17 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.BufferedWriter
-import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
  * Bluetooth Classic RFCOMM implementation of [DeviceTransport].
  *
- * Connects to the laptop's Bluetooth adapter using the standard Serial Port
- * Profile (SPP) UUID. The laptop must be running the Seventh Sense backend
- * with the Bluetooth bridge enabled (`SEVENTH_SENSE_BLUETOOTH_ENABLED=true`
- * in its `.env`).
+ * Connects to the laptop's Bluetooth adapter on a **fixed RFCOMM channel**
+ * ([RFCOMM_CHANNEL] = 4) using Android's hidden `createRfcommSocket(int)`
+ * method via reflection. This bypasses SDP service discovery, so the laptop
+ * backend does not need pybluez — it uses Python's built-in `socket` module
+ * with `AF_BTH` / `BTPROTO_RFCOMM` bound to the same channel number.
  *
  * Wire protocol is identical to the WebSocket channel: newline-delimited
  * JSON frames (one frame per line), same types as
@@ -39,7 +40,7 @@ import javax.inject.Singleton
  * switch transports without touching any protocol logic.
  *
  * **Permissions required** (declared in `app/AndroidManifest.xml`):
- * - API ≥ 31: `BLUETOOTH_CONNECT` (runtime), `BLUETOOTH_SCAN` (runtime)
+ * - API ≥ 31: `BLUETOOTH_CONNECT` (runtime)
  * - API < 31: `BLUETOOTH`, `BLUETOOTH_ADMIN` (install-time)
  *
  * The [connect] call is annotated `@SuppressLint("MissingPermission")` because
@@ -55,13 +56,14 @@ class BluetoothDeviceClient @Inject constructor(
     @Volatile private var writer: BufferedWriter? = null
 
     /**
-     * Opens an RFCOMM connection to the device at [macAddress] and returns a
-     * cold [Flow] of [SocketEvent]s. The connection lives for as long as the
-     * flow is collected; cancelling the collector closes the socket.
+     * Opens an RFCOMM connection to the device at [endpoint] (MAC address,
+     * e.g. `"AA:BB:CC:DD:EE:FF"`) on [RFCOMM_CHANNEL] and returns a cold
+     * [Flow] of [SocketEvent]s. The connection lives for as long as the flow
+     * is collected; cancelling the collector closes the socket.
      *
-     * [macAddress] must be a valid Bluetooth MAC address in the form
-     * `"AA:BB:CC:DD:EE:FF"` (the laptop's Bluetooth adapter address, shown
-     * by `bluetoothctl show` on Linux or Device Manager on Windows).
+     * Uses reflection to call the hidden `BluetoothDevice.createRfcommSocket(int)`
+     * method, which connects on a fixed channel without SDP lookup — matching
+     * the laptop backend's `socket.bind(("", RFCOMM_CHANNEL))`.
      */
     @SuppressLint("MissingPermission")
     override fun connect(endpoint: String): Flow<SocketEvent> = callbackFlow {
@@ -81,7 +83,7 @@ class BluetoothDeviceClient @Inject constructor(
         }
 
         val socket = try {
-            device.createRfcommSocketToServiceRecord(SPP_UUID)
+            createRfcommSocket(device, RFCOMM_CHANNEL)
         } catch (e: Exception) {
             trySend(SocketEvent.Failed(e))
             close(e)
@@ -163,11 +165,22 @@ class BluetoothDeviceClient @Inject constructor(
             BluetoothAdapter.getDefaultAdapter()
         }
 
+    /**
+     * Creates an RFCOMM socket on a fixed channel via reflection.
+     * `BluetoothDevice.createRfcommSocket(int)` is a hidden API but is
+     * stable across all Android versions and widely used as a fallback when
+     * SDP lookup is unavailable or unreliable.
+     */
+    private fun createRfcommSocket(device: BluetoothDevice, channel: Int): BluetoothSocket {
+        val method = device.javaClass.getMethod("createRfcommSocket", Int::class.java)
+        return method.invoke(device, channel) as BluetoothSocket
+    }
+
     companion object {
         /**
-         * Standard Serial Port Profile (SPP) UUID — the same UUID the laptop's
-         * Python RFCOMM server advertises via `bluetooth.advertise_service()`.
+         * Fixed RFCOMM channel — must match `RFCOMM_CHANNEL` in
+         * `bluetooth_bridge.py` on the laptop backend.
          */
-        val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
+        const val RFCOMM_CHANNEL = 4
     }
 }

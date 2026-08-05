@@ -1,27 +1,22 @@
 """Bluetooth Classic RFCOMM bridge for the phone device channel.
 
-Accepts a Bluetooth RFCOMM connection from the Android phone and bridges it
-to the existing PhoneDeviceChannel protocol pipeline — the same pipeline the
-WebSocket route (api/devices.py) drives. This means the phone can connect
-wirelessly over Bluetooth without a USB cable, using the identical JSON frame
-protocol (register → registration_ack → event/heartbeat/command_ack ↔
-event_ack/command).
+Uses Python's built-in ``socket`` module with the Windows Bluetooth socket
+API (``AF_BTH`` / ``BTPROTO_RFCOMM``) — **no third-party library required**.
+Works on Windows 10/11 with the built-in Bluetooth stack.
 
-Wire format: newline-delimited JSON (one frame per line), matching the
-BluetoothDeviceClient on the Android side.
+The phone connects using a fixed RFCOMM channel number (``RFCOMM_CHANNEL``)
+rather than SDP service discovery, so no ``pybluez`` / ``pybluez2`` is needed
+on the laptop side. The Android ``BluetoothDeviceClient`` uses reflection to
+call ``createRfcommSocket(channel)`` with the same channel number.
 
-**Dependency**: PyBluez2 (`pip install pybluez2`). On Windows this requires
-the built-in Bluetooth stack (no third-party driver needed). On Linux,
-`bluez` must be installed and the user must be in the `bluetooth` group.
+Wire format: newline-delimited JSON (one frame per line), same protocol as
+the WebSocket channel.
 
-**Usage**: Call `start_bluetooth_bridge(loop)` once at application startup
-(e.g. from a FastAPI `lifespan` handler). The bridge runs in a daemon thread
-and accepts one phone connection at a time (matching the WebSocket channel's
-single-phone-at-a-time scope).
+**Usage**: Set ``SEVENTH_SENSE_BLUETOOTH_ENABLED=true`` in ``.env`` and
+restart the backend. The bridge logs the RFCOMM channel on startup.
 
-Set `SEVENTH_SENSE_BLUETOOTH_ENABLED=true` in `.env` to activate; the bridge
-is disabled by default so the app starts cleanly on machines without
-Bluetooth hardware.
+**One-time setup**: Pair the phone with the laptop via OS Bluetooth settings
+before connecting.
 """
 
 from __future__ import annotations
@@ -29,13 +24,20 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import socket
 import threading
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
-# SPP UUID — must match BluetoothDeviceClient.SPP_UUID on the Android side.
-_SPP_UUID = "00001101-0000-1000-8000-00805F9B34FB"
+# Windows Bluetooth socket constants (built into Python's socket module on Windows).
+# AF_BTH = 32, BTPROTO_RFCOMM = 3
+_AF_BTH = 32
+_BTPROTO_RFCOMM = 3
+
+# Fixed RFCOMM channel — must match BluetoothDeviceClient.RFCOMM_CHANNEL on Android.
+RFCOMM_CHANNEL = 4
+
 _SERVICE_NAME = "SeventhSensePhone"
 
 # Module-level singleton.
@@ -47,16 +49,13 @@ _bridge: BluetoothBridge | None = None
 # ---------------------------------------------------------------------------
 
 class _BluetoothSocketAdapter:
-    """Wraps a pybluez BluetoothSocket to expose the subset of the FastAPI
+    """Wraps a raw Bluetooth socket to expose the subset of the FastAPI
     WebSocket interface that PhoneDeviceChannel uses:
     - ``send_text(text)``  (async)
     - ``close(code, reason)``  (async)
-
-    Identity comparison (``ws is adapter``) works normally because each
-    accepted connection gets its own adapter instance.
     """
 
-    def __init__(self, bt_socket: Any, loop: asyncio.AbstractEventLoop) -> None:
+    def __init__(self, bt_socket: socket.socket, loop: asyncio.AbstractEventLoop) -> None:
         self._socket = bt_socket
         self._loop = loop
         self._closed = False
@@ -66,7 +65,7 @@ class _BluetoothSocketAdapter:
             return
         data = (text + "\n").encode("utf-8")
         try:
-            await self._loop.run_in_executor(None, self._socket.send, data)
+            await self._loop.run_in_executor(None, self._socket.sendall, data)
         except Exception as exc:
             logger.debug("BT send_text failed: %s", exc)
 
@@ -88,7 +87,7 @@ class BluetoothBridge:
     route in api/devices.py."""
 
     def __init__(self) -> None:
-        self._server_socket: Any = None
+        self._server_socket: socket.socket | None = None
         self._thread: threading.Thread | None = None
         self._running = False
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -96,12 +95,15 @@ class BluetoothBridge:
     # ---- lifecycle ----------------------------------------------------------
 
     def start(self, loop: asyncio.AbstractEventLoop) -> None:
-        """Start the RFCOMM server in a daemon thread. Safe to call once."""
         self._loop = loop
         self._running = True
         self._thread = threading.Thread(target=self._serve, name="bt-bridge", daemon=True)
         self._thread.start()
-        logger.info("Bluetooth RFCOMM bridge starting (UUID=%s)", _SPP_UUID)
+        logger.info(
+            "Bluetooth RFCOMM bridge starting on channel %d "
+            "(pair phone with laptop first, then select laptop in the app)",
+            RFCOMM_CHANNEL,
+        )
 
     def stop(self) -> None:
         self._running = False
@@ -115,34 +117,12 @@ class BluetoothBridge:
 
     def _serve(self) -> None:
         try:
-            import bluetooth  # pybluez2
-        except ImportError:
-            logger.error(
-                "pybluez2 is not installed — Bluetooth bridge disabled. "
-                "Install with: pip install pybluez2"
-            )
-            return
-
-        try:
-            server = bluetooth.BluetoothSocket(bluetooth.RFCOMM)
-            server.bind(("", bluetooth.PORT_ANY))
+            server = socket.socket(_AF_BTH, socket.SOCK_STREAM, _BTPROTO_RFCOMM)
+            server.bind(("", RFCOMM_CHANNEL))
             server.listen(1)
-            port = server.getsockname()[1]
             self._server_socket = server
-
-            bluetooth.advertise_service(
-                server,
-                _SERVICE_NAME,
-                service_id=_SPP_UUID,
-                service_classes=[_SPP_UUID, bluetooth.SERIAL_PORT_CLASS],
-                profiles=[bluetooth.SERIAL_PORT_PROFILE],
-            )
             logger.info(
-                "Bluetooth RFCOMM bridge listening on RFCOMM port %d "
-                "(service '%s', UUID=%s)",
-                port,
-                _SERVICE_NAME,
-                _SPP_UUID,
+                "Bluetooth RFCOMM bridge listening on channel %d", RFCOMM_CHANNEL
             )
 
             while self._running:
@@ -162,9 +142,7 @@ class BluetoothBridge:
 
     # ---- per-connection handler ---------------------------------------------
 
-    def _handle_client(self, client_socket: Any) -> None:
-        """Read newline-delimited JSON frames from the phone and dispatch each
-        one to PhoneDeviceChannel via the asyncio event loop."""
+    def _handle_client(self, client_socket: socket.socket) -> None:
         assert self._loop is not None
 
         from app.services.device_channel import get_phone_channel
@@ -207,9 +185,15 @@ class BluetoothBridge:
                         elif frame_type == "command_ack" and registered:
                             self._dispatch_command_ack(channel, raw)
                         else:
-                            logger.debug("BT: ignoring frame type=%r registered=%s", frame_type, registered)
+                            logger.debug(
+                                "BT: ignoring frame type=%r registered=%s",
+                                frame_type,
+                                registered,
+                            )
                     except Exception as exc:
-                        logger.warning("BT: error dispatching frame type=%r: %s", frame_type, exc)
+                        logger.warning(
+                            "BT: error dispatching frame type=%r: %s", frame_type, exc
+                        )
 
         finally:
             if registered:
@@ -228,7 +212,9 @@ class BluetoothBridge:
 
     # ---- frame dispatchers --------------------------------------------------
 
-    def _dispatch_register(self, channel: Any, adapter: _BluetoothSocketAdapter, raw: dict) -> bool:
+    def _dispatch_register(
+        self, channel: Any, adapter: _BluetoothSocketAdapter, raw: dict
+    ) -> bool:
         from app.schemas.device_protocol import PhoneRegistration
         from pydantic import ValidationError
 
@@ -247,12 +233,19 @@ class BluetoothBridge:
             logger.warning("BT: register dispatch failed: %s", exc)
             return False
 
-    async def _async_register(self, channel: Any, adapter: _BluetoothSocketAdapter, registration: Any) -> bool:
+    async def _async_register(
+        self,
+        channel: Any,
+        adapter: _BluetoothSocketAdapter,
+        registration: Any,
+    ) -> bool:
         ack = await channel.handle_registration(adapter, registration)
         await adapter.send_text(ack.model_dump_json(by_alias=True))
         return ack.accepted
 
-    def _dispatch_event(self, channel: Any, adapter: _BluetoothSocketAdapter, raw: dict) -> None:
+    def _dispatch_event(
+        self, channel: Any, adapter: _BluetoothSocketAdapter, raw: dict
+    ) -> None:
         from app.schemas.device_protocol import PhoneEventEnvelope
 
         envelope = PhoneEventEnvelope.model_validate(raw)
@@ -261,11 +254,15 @@ class BluetoothBridge:
         )
         future.result(timeout=10.0)
 
-    async def _async_event(self, channel: Any, adapter: _BluetoothSocketAdapter, envelope: Any) -> None:
+    async def _async_event(
+        self, channel: Any, adapter: _BluetoothSocketAdapter, envelope: Any
+    ) -> None:
         event_ack = await channel.handle_event(envelope)
         await adapter.send_text(event_ack.model_dump_json(by_alias=True))
 
-    def _dispatch_event_batch(self, channel: Any, adapter: _BluetoothSocketAdapter, raw: dict) -> None:
+    def _dispatch_event_batch(
+        self, channel: Any, adapter: _BluetoothSocketAdapter, raw: dict
+    ) -> None:
         from app.schemas.device_protocol import PhoneEventBatch
 
         batch = PhoneEventBatch.model_validate(raw)
@@ -274,7 +271,9 @@ class BluetoothBridge:
         )
         future.result(timeout=30.0)
 
-    async def _async_event_batch(self, channel: Any, adapter: _BluetoothSocketAdapter, batch: Any) -> None:
+    async def _async_event_batch(
+        self, channel: Any, adapter: _BluetoothSocketAdapter, batch: Any
+    ) -> None:
         for envelope in batch.events:
             event_ack = await channel.handle_event(envelope)
             await adapter.send_text(event_ack.model_dump_json(by_alias=True))
@@ -303,12 +302,7 @@ class BluetoothBridge:
 # ---------------------------------------------------------------------------
 
 def start_bluetooth_bridge(loop: asyncio.AbstractEventLoop) -> BluetoothBridge:
-    """Create and start the module-level [BluetoothBridge] singleton.
-
-    Call once from the FastAPI lifespan handler when
-    ``SEVENTH_SENSE_BLUETOOTH_ENABLED=true``. Returns the bridge instance
-    (useful for testing / manual stop).
-    """
+    """Create and start the module-level BluetoothBridge singleton."""
     global _bridge
     if _bridge is not None:
         logger.warning("start_bluetooth_bridge() called more than once; ignoring")
@@ -319,7 +313,7 @@ def start_bluetooth_bridge(loop: asyncio.AbstractEventLoop) -> BluetoothBridge:
 
 
 def stop_bluetooth_bridge() -> None:
-    """Stop the module-level bridge (called from the FastAPI lifespan shutdown)."""
+    """Stop the module-level bridge."""
     global _bridge
     if _bridge is not None:
         _bridge.stop()
