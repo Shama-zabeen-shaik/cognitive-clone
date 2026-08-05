@@ -27,3 +27,9 @@ def test_dashboard_state_broadcast_envelope_shape():
             assert "sent_at" in message
             assert "cognitive_load" in message["payload"]
             assert message["payload"]["source_mode"] == "simulated"
+
+            inputs_message = ws.receive_json()
+            assert inputs_message["topic"] == "signals.model-inputs"
+            assert inputs_message["payload"]["features"]["typing_rate"] == 180.0
+            assert inputs_message["payload"]["source_mode"] == "simulated"
+            assert "generated_at" in inputs_message["payload"]

@@ -17,6 +17,7 @@ import pandas as pd
 import yaml
 
 from app.core.paths import backend_config_dir
+from app.features.signal_normalization import normalize_for_model
 from app.features.windowing import SignalWindowBuffer, WindowConfig
 from app.inference.backend import InferenceBackend
 from app.inference.fusion import fuse_dashboard_scores
@@ -26,7 +27,7 @@ from app.models import explainability, registry
 from app.models.registry import load_artifact
 from app.schemas.dashboard import CurrentState, StateHistory, StateHistoryPoint
 from app.schemas.events import DeviceState, LiveSignalEvent, SourceMode
-from app.schemas.interventions import InterventionCategory, InterventionCreate
+from app.schemas.interventions import InterventionCategory, InterventionCreate, InterventionFeedback
 from app.schemas.models import TargetName
 from app.services import intervention_service
 from app.services.explanation_language import build_contributing_factors
@@ -59,6 +60,9 @@ class LiveStateService:
         self.current_intervention_id: str | None = None
         self._model_cache: dict[str, object] = {}
         self._latest_source_mode: SourceMode = SourceMode.simulated
+        self.latest_model_features: dict[str, float | bool] = {}
+        self._last_hardware_intervention_id: str | None = None
+        self.last_distance_calibration_event_id: str | None = None
 
     def set_smoothing_alpha(self, alpha: float) -> None:
         self.smoother.alpha = alpha
@@ -73,6 +77,9 @@ class LiveStateService:
         )
         self.session_start = None
         self.current_intervention_id = None
+        self.latest_model_features = {}
+        self._last_hardware_intervention_id = None
+        self.last_distance_calibration_event_id = None
 
     @staticmethod
     def _training_config() -> dict:
@@ -83,9 +90,10 @@ class LiveStateService:
             self._model_cache[model_id] = load_artifact(artifact_path)
         return self._model_cache[model_id]
 
-    async def ingest_events(self, events: list[LiveSignalEvent]) -> None:
+    async def ingest_events(self, events: list[LiveSignalEvent]) -> CurrentState | None:
         if not events:
-            return
+            return None
+        self.last_distance_calibration_event_id = None
         with session_scope() as session:
             for event in events:
                 session.add(
@@ -105,7 +113,9 @@ class LiveStateService:
         for event in events:
             if self.session_start is None:
                 self.session_start = event.timestamp
-            self.window_buffer.ingest(event.signal_type, event.timestamp, event.value)
+            model_signal = normalize_for_model(event)
+            if model_signal is not None:
+                self.window_buffer.ingest(model_signal.signal_type, event.timestamp, model_signal.value)
             self.device_states[event.device_id] = DeviceState(
                 device_id=event.device_id,
                 device_type=event.device_type,
@@ -115,12 +125,56 @@ class LiveStateService:
             )
             self._latest_source_mode = event.source_mode
 
-        await self.recompute_and_broadcast(events[-1].timestamp)
+        for event in events:
+            if event.signal_type != "button.calibrate_distance":
+                continue
+            baseline = self.window_buffer.calibrate_screen_distance(event.timestamp)
+            if baseline is None:
+                logger.info("Distance calibration requested before a valid distance sample arrived")
+            else:
+                self.last_distance_calibration_event_id = event.event_id
+                logger.info("Personal screen-distance baseline calibrated at %.1f cm", baseline)
+                await hub.broadcast(
+                    "device.calibration",
+                    {
+                        "device_id": event.device_id,
+                        "calibration": "screen_distance",
+                        "baseline_cm": baseline,
+                        "threshold_cm": self.window_buffer.screen_distance_threshold_cm,
+                        "timestamp": event.timestamp.isoformat(),
+                    },
+                )
+
+        for event in events:
+            if event.signal_type not in {"button.helpful", "button.not_helpful"}:
+                continue
+            if self.current_intervention_id is None:
+                logger.info("Arduino feedback ignored because no intervention is active: %s", event.signal_type)
+                continue
+            helpful = event.signal_type == "button.helpful"
+            with session_scope() as session:
+                outcome = intervention_service.record_feedback(
+                    session,
+                    self.current_intervention_id,
+                    InterventionFeedback(accepted=True, dismissed=False, helpful_feedback=helpful),
+                )
+            if outcome is not None:
+                await hub.broadcast("intervention.feedback", json.loads(outcome.model_dump_json()))
+
+        return await self.recompute_and_broadcast(events[-1].timestamp)
 
     async def recompute_and_broadcast(self, now: datetime) -> CurrentState:
         previous_intervention_id = self.current_intervention_id
         state = self.recompute(now)
         await hub.broadcast("dashboard.state", json.loads(state.model_dump_json()))
+        await hub.broadcast(
+            "signals.model-inputs",
+            {
+                "features": self.latest_model_features,
+                "source_mode": self._latest_source_mode.value,
+                "generated_at": now.isoformat(),
+            },
+        )
         if state.current_intervention_id and state.current_intervention_id != previous_intervention_id:
             await hub.broadcast(
                 "intervention.dispatch",
@@ -138,8 +192,10 @@ class LiveStateService:
             window_row["workload_duration_minutes"] = (now - self.session_start).total_seconds() / 60.0
             window_row["continuous_work_minutes"] = window_row["workload_duration_minutes"]
             window_row["minutes_since_break"] = window_row["workload_duration_minutes"]
+        self.latest_model_features = dict(window_row)
 
         target_probabilities: dict[str, float] = {}
+        target_feature_coverage: list[float] = []
         active_model_for_explain = None
         with session_scope() as session:
             for target in TargetName:
@@ -150,6 +206,13 @@ class LiveStateService:
                 row = pd.DataFrame([{f: window_row.get(f, float("nan")) for f in model_meta.feature_list}])
                 proba = self.inference_backend.timed_predict_proba(pipeline, row)
                 target_probabilities[target.value] = proba
+                observed = sum(
+                    1
+                    for feature in model_meta.feature_list
+                    if feature in window_row
+                    and not (isinstance(window_row[feature], float) and math.isnan(window_row[feature]))
+                )
+                target_feature_coverage.append(observed / len(model_meta.feature_list))
                 if target == TargetName.overload_binary:
                     active_model_for_explain = (pipeline, model_meta, row)
 
@@ -191,7 +254,7 @@ class LiveStateService:
             focus_stability=smoothed_scores.get("focus_stability", 0.0),
             intervention_urgency=smoothed_scores.get("intervention_urgency", 0.0),
             state_label=self._state_label(smoothed_scores),
-            confidence=min(1.0, len(target_probabilities) / 3.0),
+            confidence=(sum(target_feature_coverage) / len(TargetName) if target_feature_coverage else 0.0),
             source_mode=self._latest_source_mode,
             active_devices=[d for d, s in self.device_states.items() if s.connected],
             signal_freshness_seconds=freshness,
@@ -241,6 +304,16 @@ class LiveStateService:
     def clear_current_intervention(self, intervention_id: str) -> None:
         if self.current_intervention_id == intervention_id:
             self.current_intervention_id = None
+
+    def claim_hardware_intervention_announcement(self) -> bool:
+        """Return True exactly once for each newly active intervention."""
+        if self.current_intervention_id is None:
+            self._last_hardware_intervention_id = None
+            return False
+        if self.current_intervention_id == self._last_hardware_intervention_id:
+            return False
+        self._last_hardware_intervention_id = self.current_intervention_id
+        return True
 
     def get_history(self, minutes: int = 15) -> StateHistory:
         cutoff = datetime.now(UTC) - timedelta(minutes=minutes)

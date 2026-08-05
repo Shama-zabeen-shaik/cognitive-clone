@@ -36,6 +36,12 @@ export interface StateHistory {
   points: StateHistoryPoint[];
 }
 
+export interface ModelInputSnapshot {
+  features: Record<string, number | boolean>;
+  source_mode?: SourceMode;
+  generated_at?: string;
+}
+
 export interface FeatureFieldSpec {
   name: string;
   group: string;

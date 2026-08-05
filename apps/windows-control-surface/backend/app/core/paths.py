@@ -36,6 +36,10 @@ def backend_config_dir() -> Path:
     return backend_root() / "configs"
 
 
+def frontend_dist_dir() -> Path:
+    return backend_root().parent / "dist"
+
+
 def scoring_engine_dir() -> Path:
     return repo_root() / "models" / "scoring-engine"
 

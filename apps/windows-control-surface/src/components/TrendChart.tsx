@@ -21,14 +21,14 @@ export function TrendChart({
 }) {
   return (
     <ResponsiveContainer width="100%" height={height}>
-      <LineChart data={data} margin={{ top: 8, right: 16, bottom: 8, left: 0 }}>
-        <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-        <XAxis dataKey={xKey} tick={{ fontSize: 11 }} minTickGap={30} />
-        <YAxis tick={{ fontSize: 11 }} domain={yDomain ?? ["auto", "auto"]} />
-        <Tooltip contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", fontSize: 12 }} />
-        <Legend wrapperStyle={{ fontSize: 12 }} />
+      <LineChart data={data} margin={{ top: 10, right: 18, bottom: 0, left: -12 }}>
+        <CartesianGrid vertical={false} stroke="var(--border-soft)" />
+        <XAxis dataKey={xKey} tick={{ fontSize: 10, fill: "var(--text-faint)" }} axisLine={false} tickLine={false} minTickGap={32} />
+        <YAxis tick={{ fontSize: 10, fill: "var(--text-faint)" }} axisLine={false} tickLine={false} domain={yDomain ?? ["auto", "auto"]} />
+        <Tooltip contentStyle={{ background: "var(--ink)", color: "var(--ivory)", border: "1px solid rgba(255,255,255,.12)", borderRadius: 14, fontSize: 12, boxShadow: "0 18px 50px rgba(0,0,0,.24)" }} />
+        <Legend iconType="circle" iconSize={7} wrapperStyle={{ fontSize: 11, color: "var(--text-muted)", paddingTop: 12 }} />
         {lines.map((l) => (
-          <Line key={l.key} type="monotone" dataKey={l.key} name={l.label} stroke={l.color} dot={false} strokeWidth={2} isAnimationActive={false} />
+          <Line key={l.key} type="monotone" dataKey={l.key} name={l.label} stroke={l.color} dot={false} strokeWidth={2.5} isAnimationActive={false} />
         ))}
       </LineChart>
     </ResponsiveContainer>

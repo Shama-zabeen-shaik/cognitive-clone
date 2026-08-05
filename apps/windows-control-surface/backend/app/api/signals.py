@@ -14,11 +14,41 @@ from app.storage.orm import SignalEventRecord
 router = APIRouter(prefix="/api/v1/signals", tags=["signals"])
 
 
+@router.get("/model-inputs")
+def current_model_inputs() -> dict:
+    """Internal evidence endpoint: canonical values entering live scoring."""
+    live = get_live_state_service()
+    return {"features": live.latest_model_features}
+
+
 @router.post("/batch")
 async def ingest_signal_batch(batch: SignalBatch) -> dict:
     live = get_live_state_service()
-    await live.ingest_events(batch.events)
-    return {"accepted": len(batch.events)}
+    state = await live.ingest_events(batch.events)
+    arduino_present = any(event.device_type.value == "arduino" for event in batch.events)
+    commands: list[dict[str, int | str]] = []
+    if arduino_present and state is not None:
+        if state.current_intervention_id:
+            pixel_state = 4  # BREATHING
+        else:
+            pixel_state = {
+                "steady": 0,
+                "elevated_load": 2,
+                "fatigued": 1,
+                "unstable_focus": 3,
+            }.get(state.state_label, 0)
+        commands.append({"name": "pixels_state", "value": pixel_state})
+        calibration_requested = any(
+            event.signal_type == "button.calibrate_distance" for event in batch.events
+        )
+        calibration_ready = any(
+            event.event_id == live.last_distance_calibration_event_id for event in batch.events
+        )
+        if calibration_requested and calibration_ready:
+            commands.append({"name": "buzzer_pattern", "value": 2})  # soft confirmation
+        elif live.claim_hardware_intervention_announcement():
+            commands.append({"name": "buzzer_pattern", "value": 0})  # one gentle invitation
+    return {"accepted": len(batch.events), "commands": commands}
 
 
 @router.get("/history")

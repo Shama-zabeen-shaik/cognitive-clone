@@ -12,10 +12,12 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.api.router import api_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging
+from app.core.paths import frontend_dist_dir
 from app.storage.db import init_db
 
 logger = logging.getLogger(__name__)
@@ -61,6 +63,9 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     app.include_router(api_router)
+    frontend_dist = frontend_dist_dir()
+    if (frontend_dist / "index.html").exists():
+        app.mount("/", StaticFiles(directory=frontend_dist, html=True), name="dashboard")
     return app
 
 

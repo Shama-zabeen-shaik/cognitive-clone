@@ -67,3 +67,11 @@ apps/windows-control-surface/backend/var/
 *.log
 release/*
 !release/.gitkeep
+
+# Local assistant/editor settings
+.claude/settings.local.json
+
+# --- Rejected concept visuals (never ship) ---
+apps/windows-control-surface/public/digital-twin-avatar.png
+apps/windows-control-surface/public/personal-signal-signature.png
+apps/windows-control-surface/public/seventh-sense-mark.png

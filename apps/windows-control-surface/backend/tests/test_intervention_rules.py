@@ -47,3 +47,29 @@ def test_cooldown_suppresses_immediate_retrigger():
 
     decision_after = engine.evaluate({"cognitive_load": 95}, {}, now + timedelta(seconds=1))
     assert decision_after.should_trigger is False
+
+
+def test_proximity_cue_requires_a_sustained_pattern():
+    engine = _engine()
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+
+    first = engine.evaluate({}, {"too_close_ratio": 0.9}, start)
+    second = engine.evaluate({}, {"too_close_ratio": 0.9}, start + timedelta(seconds=15))
+    third = engine.evaluate({}, {"too_close_ratio": 0.9}, start + timedelta(seconds=30))
+
+    assert first.should_trigger is False
+    assert second.should_trigger is False
+    assert third.should_trigger is True
+    assert third.category == "posture_adjustment"
+    assert "sustained for 30s" in (third.trigger_reason or "")
+
+
+def test_brief_lean_in_resets_proximity_persistence():
+    engine = _engine()
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+
+    engine.evaluate({}, {"too_close_ratio": 0.9}, start)
+    engine.evaluate({}, {"too_close_ratio": 0.1}, start + timedelta(seconds=15))
+    decision = engine.evaluate({}, {"too_close_ratio": 0.9}, start + timedelta(seconds=30))
+
+    assert decision.should_trigger is False

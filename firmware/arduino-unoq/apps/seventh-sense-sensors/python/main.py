@@ -3,23 +3,26 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 # Seventh Sense sensors - unified production firmware, board-side Python.
-# Sends the readiness handshake once the app loop is running, then receives
-# and logs the module inventory bitmask. Slice 2 adds Buttons and Knob event
-# logging. No forwarding beyond this board yet - Windows integration is a
-# separate, unresolved problem (B5), not part of this firmware.
+# Bridges Modulino events to the Windows inference service asynchronously,
+# and applies the service's physical feedback commands on the App Lab loop.
 
-from arduino.app_utils import *
+import datetime
+import json
 import queue
 import threading
 import time
-import json
-import uuid
-import datetime
-import urllib.request
 import urllib.error
+import urllib.request
+import uuid
+
+from arduino.app_utils import App, Bridge
 
 MODULE_NAMES = ["pixels", "buttons", "knob", "distance", "thermo", "buzzer"]
-BUTTON_NAMES = {0: "button.helpful", 1: "button.not_helpful"}
+BUTTON_NAMES = {
+    0: "button.helpful",
+    1: "button.not_helpful",
+    2: "button.calibrate_distance",
+}
 
 inventory_queue = queue.Queue()
 event_queue = queue.Queue()
@@ -29,8 +32,15 @@ inventory_logged = False
 # --- B5-A Step 3: production asynchronous forwarding ---
 # All six event types forwarded. Names/units unchanged from Step 2 - this
 # step is transport robustness only, not canonical-feature alignment.
-WINDOWS_SIGNALS_URL = "http://192.168.1.81:8420/api/v1/signals/batch"
+# Demo-host address verified from the active Windows Wi-Fi adapter on
+# 2026-08-05. Keep the UNO Q on the same LAN; production discovery will
+# replace this demo-time LAN target after the hardware path is validated.
+WINDOWS_HOST = "192.168.1.81"
+WINDOWS_SIGNALS_URL = f"http://{WINDOWS_HOST}:8420/api/v1/signals/batch"
 DEVICE_ID = "unoq-01"
+FIRMWARE_VERSION = "0.3.1"
+BOOT_SESSION_ID = str(uuid.uuid4())
+event_sequence = 0
 
 FORWARD_QUEUE_MAXSIZE = 200
 FORWARD_BATCH_MAXSIZE = 25
@@ -40,6 +50,7 @@ FORWARD_MAX_ATTEMPTS = 3
 FORWARD_RETRY_BACKOFF_S = (0.5, 1.0)
 
 forward_queue = queue.Queue(maxsize=FORWARD_QUEUE_MAXSIZE)
+command_queue = queue.Queue(maxsize=20)
 forward_dropped_lock = threading.Lock()
 forward_dropped_count = 0
 forwarder_started = False
@@ -59,9 +70,13 @@ def pop_dropped_count():
 
 
 def build_live_signal_event(kind, value):
-    """Map an internal (kind, value) tuple to a LiveSignalEvent body dict.
-    Names/units preserved exactly from Step 2 - not aligned to the
-    canonical feature-schema names yet; that is a later integration task."""
+    """Map an internal reading to the versioned transport envelope.
+
+    Transport names preserve the device-native measurement. The Windows
+    service performs the auditable conversion into canonical model units.
+    """
+    global event_sequence
+    event_sequence += 1
     common = {
         "event_id": str(uuid.uuid4()),
         "device_id": DEVICE_ID,
@@ -69,19 +84,24 @@ def build_live_signal_event(kind, value):
         "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "quality": 1.0,
         "source_mode": "live",
+        "metadata": {
+            "firmware_version": FIRMWARE_VERSION,
+            "boot_session_id": BOOT_SESSION_ID,
+            "sequence": event_sequence,
+        },
     }
     if kind == "button":
         signal_type = BUTTON_NAMES.get(value, f"button.unknown[{value}]")
-        common.update(signal_type=signal_type, value=1.0, unit=None,
-                      metadata={"button_id": value})
+        common.update(signal_type=signal_type, value=1.0, unit=None)
+        common["metadata"]["button_id"] = value
     elif kind == "knob":
-        common.update(signal_type="knob.intensity", value=float(value), unit=None, metadata={})
+        common.update(signal_type="knob.intensity", value=float(value), unit=None)
     elif kind == "distance":
-        common.update(signal_type="distance.mm", value=float(value), unit="mm", metadata={})
+        common.update(signal_type="distance.mm", value=float(value), unit="mm")
     elif kind == "thermo_temp":
-        common.update(signal_type="thermo.celsius", value=value / 100.0, unit="C", metadata={})
+        common.update(signal_type="thermo.celsius", value=value / 100.0, unit="C")
     elif kind == "thermo_humidity":
-        common.update(signal_type="thermo.humidity", value=value / 100.0, unit="%RH", metadata={})
+        common.update(signal_type="thermo.humidity", value=value / 100.0, unit="%RH")
     else:
         return None
     return common
@@ -136,6 +156,19 @@ def send_batch_with_retry(batch):
                 resp_body = resp.read().decode("utf-8", errors="replace")
                 print(f"B5_FORWARD_BATCH status={resp.status} count={len(batch)} "
                       f"attempt={attempt} body={resp_body}", flush=True)
+                try:
+                    response_payload = json.loads(resp_body)
+                    for command in response_payload.get("commands", []):
+                        try:
+                            command_queue.put_nowait(command)
+                        except queue.Full:
+                            try:
+                                command_queue.get_nowait()
+                                command_queue.put_nowait(command)
+                            except queue.Empty:
+                                pass
+                except (json.JSONDecodeError, AttributeError, TypeError):
+                    print("B5_COMMAND_RESPONSE_INVALID", flush=True)
                 break
         except (urllib.error.HTTPError, urllib.error.URLError) as exc:
             if not is_retryable(exc):
@@ -252,6 +285,30 @@ def loop():
     if inventory_logged and not forwarder_started:
         forwarder_started = True
         threading.Thread(target=forwarder_worker, daemon=True).start()
+
+    # RouterBridge is called only from App Lab's main loop. The network
+    # worker merely queues commands, keeping the bridge thread-safe.
+    while True:
+        try:
+            command = command_queue.get_nowait()
+        except queue.Empty:
+            break
+        name = command.get("name") if isinstance(command, dict) else None
+        value = command.get("value", 0) if isinstance(command, dict) else 0
+        if name == "pixels_state":
+            Bridge.call("pixels_state", int(value))
+            print(f"B5_COMMAND_APPLIED pixels_state={int(value)}", flush=True)
+        elif name == "buzzer_once":
+            Bridge.call("buzzer_once", 0)
+            print("B5_COMMAND_APPLIED buzzer_once", flush=True)
+        elif name == "buzzer_pattern":
+            Bridge.call("buzzer_pattern", int(value))
+            print(f"B5_COMMAND_APPLIED buzzer_pattern={int(value)}", flush=True)
+        elif name == "outputs_clear":
+            Bridge.call("outputs_clear", 0)
+            print("B5_COMMAND_APPLIED outputs_clear", flush=True)
+        else:
+            print(f"B5_COMMAND_IGNORED name={name}", flush=True)
 
     while True:
         try:

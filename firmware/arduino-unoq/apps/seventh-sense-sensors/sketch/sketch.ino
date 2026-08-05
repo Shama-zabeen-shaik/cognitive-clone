@@ -9,10 +9,9 @@
 // dummy int, reusing start_roundtrip's shape), so nothing is emitted before
 // Python is listening.
 //
-// Slice 2 adds Buttons (debounced, edge-triggered) and Knob (polled at a
-// fixed interval, emitted only on change, coalescing rapid turns). Pixels,
-// Buzzer, Distance, and Thermo remain initialized but inactive - later
-// slices.
+// The sketch keeps sensing and feedback non-blocking: all three buttons are
+// edge-triggered, distance is filtered, and Pixels/Buzzer animations advance
+// from loop() without delay().
 
 #include "Arduino_RouterBridge.h"
 #include <Arduino_Modulino.h>
@@ -40,8 +39,8 @@ bool inventory_sent = false;
 
 static const uint32_t BUTTON_POLL_INTERVAL_MS = 20;
 static const uint32_t BUTTON_DEBOUNCE_MS = 50;
-bool button_prev_pressed[2] = { false, false };
-uint32_t button_last_event_ms[2] = { 0, 0 };
+bool button_prev_pressed[3] = { false, false, false };
+uint32_t button_last_event_ms[3] = { 0, 0, 0 };
 uint32_t button_last_poll_ms = 0;
 
 static const uint32_t KNOB_POLL_INTERVAL_MS = 100;
@@ -71,10 +70,9 @@ int32_t thermo_temp_last_emitted = INT32_MIN;      // sentinel
 int32_t thermo_humidity_last_emitted = INT32_MIN;  // sentinel
 uint32_t thermo_last_poll_ms = 0;
 
-static const uint8_t PIXELS_BRIGHTNESS = 20;
-
-static const size_t BUZZER_FREQ_HZ = 440;
-static const size_t BUZZER_DURATION_MS = 150;
+static const uint32_t PIXELS_FRAME_INTERVAL_MS = 50;
+uint32_t pixels_last_frame_ms = 0;
+bool pixels_state_dirty = true;
 
 enum PixelState {
     STATE_CALM        = 0,
@@ -85,6 +83,19 @@ enum PixelState {
     STATE_OFF         = 5
 };
 
+enum BuzzerPattern {
+    BUZZER_INVITE   = 0,
+    BUZZER_COMPLETE = 1,
+    BUZZER_CONFIRM  = 2
+};
+
+// Start with a reassuring ambient presence. Backend commands can still
+// transition this to focus, breathing, overload, or off after startup.
+int32_t current_pixel_state = STATE_CALM;
+int32_t current_buzzer_pattern = -1;
+uint8_t current_buzzer_step = 0;
+uint32_t buzzer_step_started_ms = 0;
+
 static int32_t median_of_3(int32_t a, int32_t b, int32_t c) {
     if (a > b) { int32_t t = a; a = b; b = t; }
     if (b > c) { int32_t t = b; b = c; c = t; }
@@ -92,15 +103,99 @@ static int32_t median_of_3(int32_t a, int32_t b, int32_t c) {
     return b;
 }
 
-void set_all_pixels(uint8_t r, uint8_t g, uint8_t b) {
+void set_all_pixels(uint8_t r, uint8_t g, uint8_t b, uint8_t brightness) {
     for (int i = 0; i < 8; i++) {
-        pixels.set(i, r, g, b, PIXELS_BRIGHTNESS);
+        pixels.set(i, r, g, b, brightness);
     }
     pixels.show();
 }
 
+static uint8_t triangle_brightness(uint32_t elapsed_ms, uint32_t rise_ms, uint32_t fall_ms,
+                                   uint8_t low, uint8_t high) {
+    const uint32_t period = rise_ms + fall_ms;
+    const uint32_t phase = elapsed_ms % period;
+    const uint32_t range = high - low;
+    if (phase < rise_ms) {
+        return low + (uint8_t)((range * phase) / rise_ms);
+    }
+    return high - (uint8_t)((range * (phase - rise_ms)) / fall_ms);
+}
+
+void update_pixels(uint32_t now) {
+    if (!found[BIT_PIXELS]) return;
+    const bool animated = current_pixel_state == STATE_LOAD_RISING ||
+        current_pixel_state == STATE_OVERLOAD || current_pixel_state == STATE_BREATHING;
+    if (!pixels_state_dirty && !animated) return;
+    if (animated && now - pixels_last_frame_ms < PIXELS_FRAME_INTERVAL_MS) return;
+    pixels_last_frame_ms = now;
+
+    switch (current_pixel_state) {
+        case STATE_CALM:
+            set_all_pixels(255, 210, 155, 10); // visible, soft warm white
+            break;
+        case STATE_LOAD_RISING: {
+            uint8_t level = triangle_brightness(now, 3000, 3000, 3, 13);
+            set_all_pixels(255, 150, 45, level);  // slow, soft amber
+            break;
+        }
+        case STATE_OVERLOAD: {
+            uint8_t level = triangle_brightness(now, 2500, 3500, 5, 17);
+            set_all_pixels(255, 115, 35, level);  // amber, never alarm-red
+            break;
+        }
+        case STATE_FOCUS:
+            set_all_pixels(55, 175, 160, 7);  // low-intensity teal
+            break;
+        case STATE_BREATHING: {
+            // 4-second inhale / 6-second exhale. The LEDs pace the exercise;
+            // there is deliberately no beep on every breath.
+            uint8_t level = triangle_brightness(now, 4000, 6000, 3, 18);
+            set_all_pixels(75, 145, 210, level);
+            break;
+        }
+        case STATE_OFF:
+        default:
+            pixels.clear();
+            pixels.show();
+            break;
+    }
+    pixels_state_dirty = false;
+}
+
+void update_buzzer(uint32_t now) {
+    if (!found[BIT_BUZZER] || current_buzzer_pattern < 0) return;
+
+    if (current_buzzer_step == 0) {
+        if (current_buzzer_pattern == BUZZER_COMPLETE) {
+            buzzer.tone(659, 110);
+        } else if (current_buzzer_pattern == BUZZER_CONFIRM) {
+            buzzer.tone(440, 90);
+        } else {
+            buzzer.tone(523, 110);
+        }
+        buzzer_step_started_ms = now;
+        current_buzzer_step = 1;
+        return;
+    }
+
+    if (current_buzzer_pattern == BUZZER_COMPLETE && current_buzzer_step == 1 &&
+        now - buzzer_step_started_ms >= 220) {
+        buzzer.tone(523, 140);  // quiet descending completion interval
+        current_buzzer_step = 2;
+        buzzer_step_started_ms = now;
+        return;
+    }
+
+    const uint32_t finish_after = current_buzzer_pattern == BUZZER_COMPLETE ? 180 : 140;
+    if (now - buzzer_step_started_ms >= finish_after) {
+        current_buzzer_pattern = -1;
+        current_buzzer_step = 0;
+    }
+}
+
 void start_stream(int32_t ignored);
 void pixels_state(int32_t state_code);
+void buzzer_pattern(int32_t pattern_code);
 void buzzer_once(int32_t ignored);
 void outputs_clear(int32_t ignored);
 
@@ -111,6 +206,7 @@ void setup() {
     Bridge.begin();
     Bridge.provide_safe("start_stream", start_stream);
     Bridge.provide_safe("pixels_state", pixels_state);
+    Bridge.provide_safe("buzzer_pattern", buzzer_pattern);
     Bridge.provide_safe("buzzer_once", buzzer_once);
     Bridge.provide_safe("outputs_clear", outputs_clear);
 
@@ -162,7 +258,7 @@ void loop() {
             button_last_poll_ms = now;
             buttons.update();
 
-            for (int i = 0; i < 2; i++) {
+            for (int i = 0; i < 3; i++) {
                 // isPressed() polarity assumed HIGH = pressed, per typical
                 // library convention; not independently verified beyond
                 // the documented signature. Wrong polarity shows up
@@ -256,6 +352,10 @@ void loop() {
             }
         }
     }
+
+    const uint32_t output_now = millis();
+    update_pixels(output_now);
+    update_buzzer(output_now);
 }
 
 void start_stream(int32_t ignored) {
@@ -274,26 +374,25 @@ void pixels_state(int32_t state_code) {
     // Bridge.call()/notify(), no logging.
     if (!found[BIT_PIXELS]) return;
 
-    switch (state_code) {
-        case STATE_CALM:        set_all_pixels(0, 255, 0);   break;
-        case STATE_LOAD_RISING: set_all_pixels(255, 255, 0); break;
-        case STATE_OVERLOAD:    set_all_pixels(255, 0, 0);   break;
-        case STATE_FOCUS:       set_all_pixels(170, 0, 255); break;
-        case STATE_BREATHING:   set_all_pixels(0, 0, 255);   break;
-        case STATE_OFF:
-        default:
-            pixels.clear();
-            pixels.show();
-            break;
-    }
+    current_pixel_state = (state_code >= STATE_CALM && state_code <= STATE_OFF)
+        ? state_code
+        : STATE_OFF;
+    pixels_state_dirty = true;
+}
+
+void buzzer_pattern(int32_t pattern_code) {
+    if (!found[BIT_BUZZER]) return;
+    if (pattern_code < BUZZER_INVITE || pattern_code > BUZZER_CONFIRM) return;
+    current_buzzer_pattern = pattern_code;
+    current_buzzer_step = 0;
+    buzzer_step_started_ms = 0;
 }
 
 void buzzer_once(int32_t ignored) {
     // provide_safe. tone() confirmed non-blocking from source - writes an
     // I2C command, the module's own hardware handles playback timing.
     (void)ignored;
-    if (!found[BIT_BUZZER]) return;
-    buzzer.tone(BUZZER_FREQ_HZ, BUZZER_DURATION_MS);
+    buzzer_pattern(BUZZER_INVITE);  // backwards-compatible command
 }
 
 void outputs_clear(int32_t ignored) {
@@ -306,4 +405,8 @@ void outputs_clear(int32_t ignored) {
     if (found[BIT_BUZZER]) {
         buzzer.noTone();
     }
+    current_pixel_state = STATE_OFF;
+    pixels_state_dirty = false;
+    current_buzzer_pattern = -1;
+    current_buzzer_step = 0;
 }

@@ -30,8 +30,11 @@ thresholds:
 
 posture_rule:
   # Independent of the ML scores — a direct rule on the too_close_ratio
-  # feature, since it is a directly-measured physical signal.
+  # feature, since it is a directly-measured physical signal. Persistence
+  # prevents a brief lean-in from creating an unwanted interruption.
   too_close_ratio_trigger_above: 0.6
+  min_consecutive_windows: 3
+  min_sustained_seconds: 30
   category: posture_adjustment
 
 meeting_rule:

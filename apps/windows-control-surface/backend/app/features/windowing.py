@@ -93,6 +93,13 @@ DUAL_AGGREGATE_FIELDS: dict[str, dict[str, str]] = {
 class WindowConfig:
     size_seconds: int = 60
     stride_seconds: int = 30
+    # Used only until the user captures a comfortable neutral position.
+    screen_distance_too_close_cm: float = 40.0
+    # A sustained move inside 80% of the personal baseline is treated as a
+    # lean-in proxy. This is a wellness cue, not a posture diagnosis.
+    screen_distance_personal_ratio: float = 0.80
+    screen_distance_min_threshold_cm: float = 25.0
+    screen_distance_calibration_seconds: int = 15
 
 
 @dataclass
@@ -106,6 +113,7 @@ class SignalWindowBuffer:
 
     config: WindowConfig = field(default_factory=WindowConfig)
     _buffers: dict[str, list[Sample]] = field(default_factory=dict)
+    _screen_distance_baseline_cm: float | None = None
 
     def ingest(self, signal_type: str, timestamp: datetime, value: float) -> None:
         self._buffers.setdefault(signal_type, []).append(Sample(timestamp, value))
@@ -113,6 +121,41 @@ class SignalWindowBuffer:
     def _prune(self, signal_type: str, now: datetime) -> None:
         cutoff = now.timestamp() - self.config.size_seconds
         self._buffers[signal_type] = [s for s in self._buffers[signal_type] if s.timestamp.timestamp() >= cutoff]
+
+    def calibrate_screen_distance(self, now: datetime) -> float | None:
+        """Capture the median recent distance as the user's neutral position.
+
+        Calibration is deliberately explicit (third hardware button) rather
+        than inferred from arbitrary startup placement. Returns ``None`` when
+        no valid distance has arrived in the current window.
+        """
+        signal_type = "screen_distance_cm"
+        if signal_type not in self._buffers:
+            return None
+        self._prune(signal_type, now)
+        calibration_cutoff = now.timestamp() - self.config.screen_distance_calibration_seconds
+        samples = [
+            sample
+            for sample in self._buffers[signal_type]
+            if sample.timestamp.timestamp() >= calibration_cutoff
+        ]
+        if not samples:
+            return None
+        self._screen_distance_baseline_cm = float(np.median([sample.value for sample in samples]))
+        return self._screen_distance_baseline_cm
+
+    @property
+    def screen_distance_baseline_cm(self) -> float | None:
+        return self._screen_distance_baseline_cm
+
+    @property
+    def screen_distance_threshold_cm(self) -> float:
+        if self._screen_distance_baseline_cm is None:
+            return self.config.screen_distance_too_close_cm
+        return max(
+            self.config.screen_distance_min_threshold_cm,
+            self._screen_distance_baseline_cm * self.config.screen_distance_personal_ratio,
+        )
 
     def flush(self, now: datetime) -> dict[str, float]:
         row: dict[str, float] = {}
@@ -122,6 +165,24 @@ class SignalWindowBuffer:
             if signal_type in DUAL_AGGREGATE_FIELDS:
                 for agg_name, canonical_name in DUAL_AGGREGATE_FIELDS[signal_type].items():
                     row[canonical_name] = agg[agg_name]
+                if signal_type == "screen_distance_cm":
+                    samples = self._buffers[signal_type]
+                    threshold_cm = self.screen_distance_threshold_cm
+                    row["too_close_ratio"] = (
+                        float(np.mean([sample.value < threshold_cm for sample in samples]))
+                        if samples
+                        else float("nan")
+                    )
+                    row["screen_distance_personal_threshold_cm"] = threshold_cm
+                    if self._screen_distance_baseline_cm is not None:
+                        row["screen_distance_baseline_cm"] = self._screen_distance_baseline_cm
+                        row["screen_distance_delta_from_baseline_cm"] = (
+                            agg["mean"] - self._screen_distance_baseline_cm
+                        )
+            elif signal_type == "knob_self_report":
+                # A deliberate check-in is a current setting, not a quantity
+                # whose historic average should lag behind the user's intent.
+                row[signal_type] = agg["latest"]
             else:
                 row[signal_type] = agg["mean"]
             row[f"{signal_type}__missing_ratio"] = agg["missing_ratio"]
