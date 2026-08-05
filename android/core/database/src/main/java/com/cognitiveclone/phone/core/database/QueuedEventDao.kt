@@ -1,0 +1,75 @@
+package com.cognitiveclone.phone.core.database
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+
+enum class EnqueueResult {
+    INSERTED,
+    DUPLICATE,
+}
+
+/**
+ * DAO for the offline event queue. Implemented as an `abstract class` (not
+ * an `interface`) so [enqueue] can compose the individual Room queries into
+ * one real, unit-tested unit of business logic: dedup-by-primary-key plus a
+ * bounded queue that evicts (marks DEAD_LETTER, never silently deletes) the
+ * oldest still-active row rather than growing forever.
+ */
+@Dao
+abstract class QueuedEventDao {
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    protected abstract suspend fun insertInternal(entity: QueuedEventEntity): Long
+
+    @Query("SELECT COUNT(*) FROM queued_events WHERE status IN ('PENDING', 'SENT')")
+    abstract suspend fun activeCount(): Int
+
+    @Query("SELECT COUNT(*) FROM queued_events")
+    abstract suspend fun totalCount(): Int
+
+    @Query("SELECT eventId FROM queued_events WHERE status IN ('PENDING', 'SENT') ORDER BY sequenceNumber ASC LIMIT 1")
+    abstract suspend fun oldestActiveEventId(): String?
+
+    @Query("SELECT * FROM queued_events WHERE eventId = :eventId LIMIT 1")
+    abstract suspend fun findById(eventId: String): QueuedEventEntity?
+
+    @Query("SELECT * FROM queued_events WHERE status = :status ORDER BY sequenceNumber ASC LIMIT :limit")
+    abstract suspend fun nextBatch(status: QueuedEventStatus = QueuedEventStatus.PENDING, limit: Int = 50): List<QueuedEventEntity>
+
+    @Query("UPDATE queued_events SET status = :status WHERE eventId = :eventId")
+    abstract suspend fun updateStatus(eventId: String, status: QueuedEventStatus)
+
+    @Query("UPDATE queued_events SET status = 'ACKED' WHERE eventId = :eventId")
+    abstract suspend fun markAcked(eventId: String)
+
+    @Query("UPDATE queued_events SET retryCount = retryCount + 1 WHERE eventId = :eventId")
+    abstract suspend fun markFailedIncrementRetry(eventId: String)
+
+    @Query("DELETE FROM queued_events WHERE status = 'ACKED' AND createdAt < :olderThanEpochMs")
+    abstract suspend fun deleteAckedOlderThan(olderThanEpochMs: Long)
+
+    @Query("SELECT * FROM queued_events ORDER BY sequenceNumber ASC")
+    abstract suspend fun all(): List<QueuedEventEntity>
+
+    /**
+     * Enqueue [entity], deduplicating on [QueuedEventEntity.eventId] and
+     * enforcing [MAX_QUEUE_SIZE] active (PENDING/SENT) rows. When the queue
+     * is full, the single oldest active row (by sequenceNumber) is marked
+     * [QueuedEventStatus.DEAD_LETTER] — it is never deleted or dropped
+     * without a durable status change — before the new row is admitted.
+     */
+    suspend fun enqueue(entity: QueuedEventEntity, maxQueueSize: Int = MAX_QUEUE_SIZE): EnqueueResult {
+        if (findById(entity.eventId) != null) return EnqueueResult.DUPLICATE
+        if (activeCount() >= maxQueueSize) {
+            oldestActiveEventId()?.let { updateStatus(it, QueuedEventStatus.DEAD_LETTER) }
+        }
+        val rowId = insertInternal(entity)
+        return if (rowId == -1L) EnqueueResult.DUPLICATE else EnqueueResult.INSERTED
+    }
+
+    companion object {
+        const val MAX_QUEUE_SIZE = 5000
+    }
+}
