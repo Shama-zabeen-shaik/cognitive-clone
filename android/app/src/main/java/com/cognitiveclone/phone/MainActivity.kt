@@ -1,5 +1,6 @@
 package com.cognitiveclone.phone
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -24,6 +25,24 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+        }
+        handleDevDeepLink(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleDevDeepLink(intent)
+    }
+
+    /**
+     * Handles `cognitiveclone://dev/start-sensing`, a dev-only deep link
+     * that lets `scripts/setup_android.*` start the foreground sensing
+     * session over ADB without any manual tap. See AndroidManifest.xml.
+     */
+    private fun handleDevDeepLink(intent: Intent) {
+        val uri = intent.data ?: return
+        if (uri.scheme == "cognitiveclone" && uri.host == "dev" && uri.pathSegments.firstOrNull() == "start-sensing") {
+            SensingForegroundService.start(this)
         }
     }
 }

@@ -23,6 +23,20 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+
+            <!-- Dev-only deep link so setup scripts can start the sensing
+                 session non-interactively over ADB, e.g.:
+                 adb shell am start -a android.intent.action.VIEW \
+                     -d "cognitiveclone://dev/start-sensing" \
+                     com.cognitiveclone.phone
+                 This is intentionally not a general purpose URL scheme;
+                 it only ever triggers SensingForegroundService.start(). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="cognitiveclone" android:host="dev" />
+            </intent-filter>
         </activity>
 
         <service
