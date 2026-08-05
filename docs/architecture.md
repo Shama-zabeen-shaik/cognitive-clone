@@ -10,6 +10,8 @@
  WRD6100        environmental          check-ins,             pixels / buttons
  body/activity  context (lux,          notification-          knob / distance
  context         motion load)          pressure sim            thermo / buzzer
+                                                                (direct-LAN HTTP,
+                                                                 not serial)
      |                |                     |                       ^
      |  local feature |  local feature      | local feature         |
      |  extraction    |  extraction         | extraction            | intervention
@@ -40,8 +42,12 @@ frames before anything leaves the device. See
 [`shared/schemas/`](../shared/schemas/) for the frame contracts.
 
 ### 3. Transport / hub
-TBD — see [`shared/protocol/websocket-events.md`](../shared/protocol/websocket-events.md)
-and [`shared/protocol/serial-commands.md`](../shared/protocol/serial-commands.md).
+TBD for phone/watch/RB3 — see [`shared/protocol/websocket-events.md`](../shared/protocol/websocket-events.md).
+Arduino UNO Q is **verified**, and is not the serial design
+[`shared/protocol/serial-commands.md`](../shared/protocol/serial-commands.md) originally sketched:
+RouterBridge internally (MCU↔board Python), then direct-LAN HTTP from board Python into the
+existing backend's `POST /api/v1/signals/batch` (board→Windows only so far — see
+[`device-integration.md`](device-integration.md) and `feedback/issue-log.md` CC-029/CC-030).
 
 ### 4. PC-side fusion / scoring
 TBD — see [`models/scoring-engine/`](../models/scoring-engine/) and
