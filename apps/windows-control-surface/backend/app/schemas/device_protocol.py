@@ -55,6 +55,7 @@ class CommandAckStatus(str, Enum):
 class ConnectionMode(str, Enum):
     usb_adb = "usb_adb"
     wifi = "wifi"
+    bluetooth = "bluetooth"
 
 
 class DeviceCapabilityState(str, Enum):

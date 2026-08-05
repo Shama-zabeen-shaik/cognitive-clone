@@ -1,15 +1,27 @@
 package com.cognitiveclone.phone.feature.connection
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,60 +35,181 @@ import java.time.format.DateTimeFormatter
 
 /**
  * Connection screen (Module 14 "Connection"): connection status, transport
- * mode (USB/ADB vs Wi-Fi), the configured laptop endpoint, device/session
- * identity, last heartbeat/synchronization timestamps, and a manual
- * Reconnect action -- all backed by
- * [com.cognitiveclone.phone.core.model.domain.ConnectionState] and
- * [com.cognitiveclone.phone.core.network.ConnectionProfile], both already
- * tracked live by [ConnectionRepository][com.cognitiveclone.phone.data.ConnectionRepository]
- * / [ConnectionProfileStore][com.cognitiveclone.phone.core.network.ConnectionProfileStore].
+ * mode selector (USB/ADB · Wi-Fi · Bluetooth), the configured laptop
+ * endpoint, device/session identity, last heartbeat/synchronization
+ * timestamps, and a manual Reconnect action.
+ *
+ * When Bluetooth mode is selected the screen shows the phone's paired-device
+ * list so the user can tap the laptop to set its MAC address as the target.
  */
 @Composable
 fun ConnectionScreen(viewModel: ConnectionViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val profile by viewModel.profile.collectAsStateWithLifecycle()
+    val pairedDevices by viewModel.pairedBluetoothDevices.collectAsStateWithLifecycle()
+
+    // Refresh paired devices whenever the screen is first composed.
+    LaunchedEffect(Unit) {
+        viewModel.refreshPairedDevices()
+    }
 
     Scaffold { paddingValues ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .padding(paddingValues)
                 .fillMaxSize()
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            horizontalAlignment = Alignment.Start,
         ) {
-            Text(text = "Cognitive Clone", style = MaterialTheme.typography.headlineMedium)
-            Text(text = "Status: ${state.status}")
-            Text(text = "Mode: ${modeLabel(state.connectionMode)}")
-            Text(text = "Laptop endpoint: ${profile.host}:${profile.port}")
-
-            HorizontalDivider()
-
-            Text(text = "Device ID: ${state.deviceId ?: "—"}")
-            Text(text = "Session ID: ${state.session?.sessionId ?: "—"}")
-            Text(text = "Queue size: ${state.queueSize}")
-
-            HorizontalDivider()
-
-            Text(text = "Last heartbeat: ${formatTimestamp(state.lastHeartbeatAtEpochMs)}")
-            Text(text = "Last synchronization: ${formatTimestamp(state.lastSyncAtEpochMs)}")
-
-            state.lastError?.let { error ->
-                Text(text = "Last error: $error", color = MaterialTheme.colorScheme.error)
+            item {
+                Text(text = "Cognitive Clone", style = MaterialTheme.typography.headlineMedium)
+                Text(text = "Status: ${state.status}")
+                Text(text = "Mode: ${modeLabel(state.connectionMode)}")
             }
 
-            HorizontalDivider()
+            // ---- Transport mode selector ------------------------------------
+            item {
+                HorizontalDivider()
+                Spacer(Modifier.height(4.dp))
+                Text(text = "Transport", style = MaterialTheme.typography.titleSmall)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 4.dp),
+                ) {
+                    ConnectionMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = profile.mode == mode,
+                            onClick = {
+                                viewModel.setConnectionMode(mode)
+                                if (mode == ConnectionMode.BLUETOOTH) {
+                                    viewModel.refreshPairedDevices()
+                                }
+                            },
+                            label = { Text(modeLabel(mode)) },
+                        )
+                    }
+                }
+            }
 
-            Button(onClick = viewModel::reconnect) {
-                Text("Reconnect")
+            // ---- Mode-specific endpoint info --------------------------------
+            item {
+                when (profile.mode) {
+                    ConnectionMode.BLUETOOTH -> {
+                        val btAddress = profile.bluetoothAddress
+                        if (btAddress != null) {
+                            Text(text = "Laptop BT address: $btAddress")
+                        } else {
+                            Text(
+                                text = "No laptop selected — tap a paired device below.",
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                    else -> {
+                        Text(text = "Laptop endpoint: ${profile.host}:${profile.port}")
+                    }
+                }
+            }
+
+            // ---- Bluetooth paired-device picker (only in BT mode) -----------
+            if (profile.mode == ConnectionMode.BLUETOOTH) {
+                item {
+                    HorizontalDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Paired devices",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        OutlinedButton(onClick = viewModel::refreshPairedDevices) {
+                            Text("Refresh")
+                        }
+                    }
+                }
+
+                if (pairedDevices.isEmpty()) {
+                    item {
+                        Text(
+                            text = "No paired devices found. Pair your laptop via Bluetooth settings first.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    items(pairedDevices, key = { it.address }) { device ->
+                        val isSelected = profile.bluetoothAddress == device.address
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { viewModel.selectBluetoothDevice(device.address) },
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (isSelected)
+                                    MaterialTheme.colorScheme.primaryContainer
+                                else
+                                    MaterialTheme.colorScheme.surfaceVariant,
+                            ),
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    text = device.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                Text(
+                                    text = device.address,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (isSelected) {
+                                    Text(
+                                        text = "✓ Selected as laptop",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ---- Session / identity info ------------------------------------
+            item {
+                HorizontalDivider()
+                Text(text = "Device ID: ${state.deviceId ?: "—"}")
+                Text(text = "Session ID: ${state.session?.sessionId ?: "—"}")
+                Text(text = "Queue size: ${state.queueSize}")
+            }
+
+            item {
+                HorizontalDivider()
+                Text(text = "Last heartbeat: ${formatTimestamp(state.lastHeartbeatAtEpochMs)}")
+                Text(text = "Last synchronization: ${formatTimestamp(state.lastSyncAtEpochMs)}")
+            }
+
+            state.lastError?.let { error ->
+                item {
+                    Text(text = "Last error: $error", color = MaterialTheme.colorScheme.error)
+                }
+            }
+
+            item {
+                HorizontalDivider()
+                Button(onClick = viewModel::reconnect) {
+                    Text("Reconnect")
+                }
             }
         }
     }
 }
 
-private fun modeLabel(mode: ConnectionMode): String = when (mode) {
+private fun modeLabel(mode: ConnectionMode?): String = when (mode) {
     ConnectionMode.USB_ADB -> "USB / ADB"
     ConnectionMode.WIFI -> "Wi-Fi"
+    ConnectionMode.BLUETOOTH -> "Bluetooth"
+    null -> "—"
 }
 
 private val timestampFormatter: DateTimeFormatter =

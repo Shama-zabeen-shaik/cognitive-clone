@@ -121,3 +121,26 @@ def phone_pairing_token() -> dict:
     if settings.environment != "development":
         raise HTTPException(403, "Pairing token is only exposed when SEVENTH_SENSE_ENVIRONMENT=development.")
     return {"pairing_token": get_pairing_token()}
+
+
+@router.get("/bluetooth/status")
+def bluetooth_status() -> dict:
+    """Returns whether the Bluetooth RFCOMM bridge is enabled and running.
+
+    The phone's Connection screen (and setup scripts) can poll this to
+    confirm the laptop is ready to accept a Bluetooth connection.
+    """
+    from app.services.bluetooth_bridge import get_bluetooth_bridge
+
+    bridge = get_bluetooth_bridge()
+    return {
+        "enabled": bridge is not None,
+        "running": bridge is not None,
+        "transport": "bluetooth_rfcomm",
+        "note": (
+            "Pair the phone with this laptop via OS Bluetooth settings, "
+            "then select this laptop from the Connection screen in the app."
+            if bridge is not None
+            else "Set SEVENTH_SENSE_BLUETOOTH_ENABLED=true and restart the backend to enable."
+        ),
+    }

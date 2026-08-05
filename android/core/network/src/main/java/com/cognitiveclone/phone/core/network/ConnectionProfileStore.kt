@@ -30,6 +30,7 @@ class ConnectionProfileStore @Inject constructor(@ApplicationContext private val
         val PORT = intPreferencesKey("port")
         val MODE = stringPreferencesKey("mode")
         val DEVICE_ID = stringPreferencesKey("device_id")
+        val BLUETOOTH_ADDRESS = stringPreferencesKey("bluetooth_address")
     }
 
     val profile: Flow<ConnectionProfile> = context.connectionDataStore.data.map { prefs ->
@@ -38,6 +39,7 @@ class ConnectionProfileStore @Inject constructor(@ApplicationContext private val
             port = prefs[Keys.PORT] ?: ConnectionProfile.DEFAULT_PORT,
             mode = prefs[Keys.MODE]?.let { runCatching { ConnectionMode.valueOf(it) }.getOrNull() }
                 ?: ConnectionMode.USB_ADB,
+            bluetoothAddress = prefs[Keys.BLUETOOTH_ADDRESS],
         )
     }
 
@@ -51,6 +53,11 @@ class ConnectionProfileStore @Inject constructor(@ApplicationContext private val
 
     suspend fun updateMode(mode: ConnectionMode) {
         context.connectionDataStore.edit { it[Keys.MODE] = mode.name }
+    }
+
+    /** Persists the MAC address of the laptop's Bluetooth adapter for BLUETOOTH mode. */
+    suspend fun updateBluetoothAddress(address: String) {
+        context.connectionDataStore.edit { it[Keys.BLUETOOTH_ADDRESS] = address }
     }
 
     val deviceId: Flow<String?> = context.connectionDataStore.data.map { it[Keys.DEVICE_ID] }

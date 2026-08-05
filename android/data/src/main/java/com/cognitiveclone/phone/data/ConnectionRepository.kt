@@ -17,8 +17,10 @@ import com.cognitiveclone.phone.core.model.protocol.EventBatchFrame
 import com.cognitiveclone.phone.core.model.protocol.InboundFrame
 import com.cognitiveclone.phone.core.model.protocol.ProtocolCapability
 import com.cognitiveclone.phone.core.model.protocol.RegisterFrame
+import com.cognitiveclone.phone.core.network.BluetoothDeviceClient
 import com.cognitiveclone.phone.core.network.ConnectionProfile
 import com.cognitiveclone.phone.core.network.ConnectionProfileStore
+import com.cognitiveclone.phone.core.network.DeviceTransport
 import com.cognitiveclone.phone.core.network.DeviceWebSocketClient
 import com.cognitiveclone.phone.core.network.PairingTokenClient
 import com.cognitiveclone.phone.core.network.SecureTokenStore
@@ -58,6 +60,7 @@ import javax.inject.Singleton
 @Singleton
 class ConnectionRepository @Inject constructor(
     private val webSocketClient: DeviceWebSocketClient,
+    private val bluetoothClient: BluetoothDeviceClient,
     private val connectionProfileStore: ConnectionProfileStore,
     private val secureTokenStore: SecureTokenStore,
     private val queuedEventDao: QueuedEventDao,
@@ -81,6 +84,9 @@ class ConnectionRepository @Inject constructor(
 
     private val repositoryScope by lazy { CoroutineScope(SupervisorJob() + dispatcherProvider.io) }
     private var sessionJob: Job? = null
+
+    /** The transport currently in use for the active (or most recent) session. */
+    @Volatile private var activeTransport: DeviceTransport? = null
 
     // ---- state transitions (unit-testable in isolation) --------------------
 
@@ -156,9 +162,15 @@ class ConnectionRepository @Inject constructor(
     /**
      * Convenience entry point for `domain.RegisterDevice`: assembles
      * [DeviceIdentity] from `android.os.Build` + the persistent device id,
-     * fetches a fresh pairing token from the dev-only REST endpoint, then
-     * opens the session via [connect]. [capabilities] should come from
-     * `core.permissions.CapabilityManager`'s current snapshot.
+     * then opens the session via [connect].
+     *
+     * **Bluetooth mode**: skips the HTTP pairing-token fetch entirely —
+     * the OS-level Bluetooth pairing already authenticates the connection,
+     * so we use the well-known [BLUETOOTH_PAIRING_TOKEN] that the server
+     * accepts for `connection_mode = bluetooth`.
+     *
+     * **USB/WiFi mode**: fetches a fresh pairing token from the dev-only
+     * REST endpoint (`GET /api/v1/devices/pairing-token`).
      */
     suspend fun registerAndConnect(appVersion: String, capabilities: List<ProtocolCapability>): AppResult<Unit> {
         val profile = connectionProfileStore.profile.first()
@@ -171,13 +183,19 @@ class ConnectionRepository @Inject constructor(
             appVersion = appVersion,
             abi = Build.SUPPORTED_ABIS?.firstOrNull() ?: "unknown",
         )
-        return when (val tokenResult = pairingTokenClient.fetchPairingToken(profile.restBaseUrl())) {
-            is AppResult.Success -> {
-                connect(identity, tokenResult.value, capabilities)
-                AppResult.success(Unit)
+
+        val pairingToken = if (profile.mode == ConnectionMode.BLUETOOTH) {
+            // Bluetooth pairing is authenticated at the OS level; no HTTP call needed.
+            BLUETOOTH_PAIRING_TOKEN
+        } else {
+            when (val tokenResult = pairingTokenClient.fetchPairingToken(profile.restBaseUrl())) {
+                is AppResult.Success -> tokenResult.value
+                is AppResult.Failure -> return tokenResult
             }
-            is AppResult.Failure -> tokenResult
         }
+
+        connect(identity, pairingToken, capabilities)
+        return AppResult.success(Unit)
     }
 
     /**
@@ -207,6 +225,17 @@ class ConnectionRepository @Inject constructor(
         }
     }
 
+    /** Selects the right [DeviceTransport] for [profile] and returns the endpoint string to pass to [DeviceTransport.connect]. */
+    private fun transportAndEndpoint(profile: ConnectionProfile): Pair<DeviceTransport, String> =
+        when (profile.mode) {
+            ConnectionMode.BLUETOOTH -> {
+                val address = profile.bluetoothAddress
+                    ?: error("ConnectionMode is BLUETOOTH but no bluetoothAddress is configured in ConnectionProfile")
+                bluetoothClient to address
+            }
+            else -> webSocketClient to profile.webSocketUrl()
+        }
+
     /** One connect-register-collect cycle; returns (normally or via a caught exception in [connect]'s loop) once the socket closes, so the caller can back off and retry. */
     private suspend fun runConnectionSession(
         profile: ConnectionProfile,
@@ -214,6 +243,9 @@ class ConnectionRepository @Inject constructor(
         pairingToken: String,
         capabilities: List<ProtocolCapability>,
     ) = coroutineScope {
+        val (transport, endpoint) = transportAndEndpoint(profile)
+        activeTransport = transport
+
         val backgroundJob = launch {
             while (isActive) {
                 delay(HEARTBEAT_INTERVAL_MS)
@@ -224,11 +256,11 @@ class ConnectionRepository @Inject constructor(
             }
         }
         try {
-            webSocketClient.connect(profile.webSocketUrl()).collect { event ->
+            transport.connect(endpoint).collect { event ->
                 when (event) {
                     is SocketEvent.Opened -> {
                         onRegistering()
-                        webSocketClient.sendRegister(
+                        transport.sendRegister(
                             RegisterFrame(
                                 deviceId = identity.deviceId,
                                 deviceName = identity.deviceName,
@@ -263,13 +295,14 @@ class ConnectionRepository @Inject constructor(
      */
     private suspend fun drainQueue() {
         if (_state.value.session == null) return
+        val transport = activeTransport ?: return
         var totalSent = 0
         while (true) {
             val session = _state.value.session ?: break
             val batch = eventQueueRepository.nextBatch(limit = EVENT_BATCH_SIZE)
             if (batch.isEmpty()) break
             val frames = batch.map { eventQueueRepository.toEventFrame(it, session.sessionId, session.sessionToken) }
-            if (!webSocketClient.sendEventBatch(EventBatchFrame(events = frames))) break
+            if (!transport.sendEventBatch(EventBatchFrame(events = frames))) break
             batch.forEach { eventQueueRepository.markSent(it.eventId) }
             totalSent += batch.size
             if (batch.size < EVENT_BATCH_SIZE) break
@@ -280,17 +313,18 @@ class ConnectionRepository @Inject constructor(
 
     /** Sends an already-built `event` frame directly over the live socket (fast path; bypasses the queue). */
     fun sendEventFrameNow(frame: com.cognitiveclone.phone.core.model.protocol.EventFrame): Boolean =
-        webSocketClient.sendEvent(frame)
+        activeTransport?.sendEvent(frame) ?: false
 
     /** Sends a `command_ack` frame in response to a received [InboundFrame.Command]. */
     fun sendCommandAck(frame: com.cognitiveclone.phone.core.model.protocol.CommandAckFrame): Boolean =
-        webSocketClient.sendCommandAck(frame)
+        activeTransport?.sendCommandAck(frame) ?: false
 
     /** Sends a `heartbeat` frame and records [onHeartbeatSent]. */
     fun sendHeartbeat(queueSize: Int) {
         val session = _state.value.session ?: return
         val deviceId = _state.value.deviceId ?: return
-        val sent = webSocketClient.sendHeartbeat(
+        val transport = activeTransport ?: return
+        val sent = transport.sendHeartbeat(
             com.cognitiveclone.phone.core.model.protocol.HeartbeatFrame(
                 deviceId = deviceId,
                 sessionId = session.sessionId,
@@ -305,7 +339,8 @@ class ConnectionRepository @Inject constructor(
     fun disconnect() {
         sessionJob?.cancel()
         sessionJob = null
-        webSocketClient.close()
+        activeTransport?.close()
+        activeTransport = null
         onDisconnected()
         sessionFeatureAggregatorHolder.endSession()
     }
@@ -352,5 +387,13 @@ class ConnectionRepository @Inject constructor(
     companion object {
         private const val HEARTBEAT_INTERVAL_MS = 30_000L
         private const val EVENT_BATCH_SIZE = 50
+
+        /**
+         * Well-known pairing token used for Bluetooth RFCOMM connections.
+         * The OS-level Bluetooth pairing already authenticates the device,
+         * so this token is just a protocol formality. Must match
+         * `BLUETOOTH_PAIRING_TOKEN` in `device_channel.py` on the laptop.
+         */
+        const val BLUETOOTH_PAIRING_TOKEN = "bluetooth-rfcomm-trusted"
     }
 }

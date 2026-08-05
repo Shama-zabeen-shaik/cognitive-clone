@@ -37,7 +37,12 @@ param(
     [int]$Port = 8420,
     [switch]$SkipBuild,
     [string]$ApkPath = "",
-    [switch]$SkipPermissions
+    [switch]$SkipPermissions,
+    # When set, skips the USB-only steps (adb reverse port forwarding) and
+    # prints Bluetooth pairing instructions instead. The APK is still built
+    # and installed over USB if a device is connected; only the transport
+    # configuration changes.
+    [switch]$BluetoothMode
 )
 
 $ErrorActionPreference = "Stop"
@@ -196,17 +201,53 @@ if ($LASTEXITCODE -ne 0) {
 Write-Ok "APK installed."
 $report["apk_installed"] = $true
 
-# --- 4. Port forwarding --------------------------------------------------------
-Write-Section "Configuring adb reverse tcp:$Port"
+# --- 4. Port forwarding (USB mode) / Bluetooth instructions ------------------
+if ($BluetoothMode) {
+    Write-Section "Bluetooth mode — skipping adb reverse"
+    Write-Info "Transport: Bluetooth Classic RFCOMM (no USB cable required after this setup)."
+    Write-Info ""
+    Write-Info "Steps to complete Bluetooth pairing:"
+    Write-Info "  1. On the laptop: open Bluetooth settings and make sure the laptop is"
+    Write-Info "     discoverable (or already paired with the phone)."
+    Write-Info "  2. On the phone: open Bluetooth settings, scan, and pair with this laptop."
+    Write-Info "  3. In the Cognitive Clone app on the phone: go to the Connection screen,"
+    Write-Info "     tap 'Bluetooth' in the transport selector, then tap the laptop in the"
+    Write-Info "     paired-device list."
+    Write-Info "  4. On the laptop: set SEVENTH_SENSE_BLUETOOTH_ENABLED=true in"
+    Write-Info "     apps\windows-control-surface\backend\.env and restart the backend."
+    Write-Info "     The backend will log the RFCOMM port and service UUID on startup."
+    Write-Info "  5. Install pybluez2 if not already present:"
+    Write-Info "     apps\windows-control-surface\backend\.venv\Scripts\pip install pybluez2"
+    Write-Info ""
 
-Invoke-Adb -AdbArgs @("reverse", "tcp:$Port", "tcp:$Port")
-$reverseList = Invoke-Adb -AdbArgs @("reverse", "--list")
-if ($reverseList -match "tcp:$Port tcp:$Port") {
-    Write-Ok "adb reverse tcp:$Port tcp:$Port is active."
-    $report["adb_reverse"] = "active"
+    # Check whether the backend reports the BT bridge as running.
+    $backendBase = "http://127.0.0.1:$Port"
+    try {
+        $btStatus = Invoke-RestMethod -Uri "$backendBase/api/v1/devices/bluetooth/status" -Method Get -TimeoutSec 3
+        if ($btStatus.enabled -eq $true) {
+            Write-Ok "Bluetooth bridge is running on the laptop backend."
+            $report["bluetooth_bridge"] = "running"
+        } else {
+            Write-Warn "Backend is reachable but Bluetooth bridge is NOT enabled. Set SEVENTH_SENSE_BLUETOOTH_ENABLED=true and restart."
+            $report["bluetooth_bridge"] = "disabled"
+        }
+    } catch {
+        Write-Info "Could not reach the backend at $backendBase — is it running? Start it first, then re-run this check."
+        $report["bluetooth_bridge"] = "backend_unreachable"
+    }
+    $report["adb_reverse"] = "skipped_bluetooth_mode"
 } else {
-    Write-Warn "Could not confirm adb reverse tcp:$Port is active. Output: $reverseList"
-    $report["adb_reverse"] = "unconfirmed"
+    Write-Section "Configuring adb reverse tcp:$Port"
+
+    Invoke-Adb -AdbArgs @("reverse", "tcp:$Port", "tcp:$Port")
+    $reverseList = Invoke-Adb -AdbArgs @("reverse", "--list")
+    if ($reverseList -match "tcp:$Port tcp:$Port") {
+        Write-Ok "adb reverse tcp:$Port tcp:$Port is active."
+        $report["adb_reverse"] = "active"
+    } else {
+        Write-Warn "Could not confirm adb reverse tcp:$Port is active. Output: $reverseList"
+        $report["adb_reverse"] = "unconfirmed"
+    }
 }
 
 # --- 5. Permissions --------------------------------------------------------

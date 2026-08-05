@@ -1,5 +1,13 @@
+"""FastAPI application factory for the Seventh Sense backend.
+
+Starts the Bluetooth RFCOMM bridge on startup when
+``SEVENTH_SENSE_BLUETOOTH_ENABLED=true`` is set in the environment / .env.
+"""
+
 from __future__ import annotations
 
+import asyncio
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -10,13 +18,36 @@ from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.storage.db import init_db
 
+logger = logging.getLogger(__name__)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    """Start optional services on startup; clean up on shutdown."""
     settings = get_settings()
     configure_logging(settings.log_level)
     init_db()
-    yield
+
+    # ---- Bluetooth RFCOMM bridge (optional) ---------------------------------
+    if settings.bluetooth_enabled:
+        from app.services.bluetooth_bridge import start_bluetooth_bridge
+
+        loop = asyncio.get_event_loop()
+        start_bluetooth_bridge(loop)
+        logger.info("Bluetooth bridge started (SEVENTH_SENSE_BLUETOOTH_ENABLED=true)")
+    else:
+        logger.info(
+            "Bluetooth bridge disabled (set SEVENTH_SENSE_BLUETOOTH_ENABLED=true to enable)"
+        )
+
+    yield  # application runs here
+
+    # ---- Shutdown -----------------------------------------------------------
+    if settings.bluetooth_enabled:
+        from app.services.bluetooth_bridge import stop_bluetooth_bridge
+
+        stop_bluetooth_bridge()
+        logger.info("Bluetooth bridge stopped")
 
 
 def create_app() -> FastAPI:
