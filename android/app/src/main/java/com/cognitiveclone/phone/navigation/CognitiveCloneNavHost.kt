@@ -15,6 +15,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -85,9 +86,24 @@ private val BOTTOM_TABS = listOf(
 @Composable
 fun CognitiveCloneNavHost(
     navController: NavHostController = rememberNavController(),
+    pendingBreathingCommandId: String? = null,
+    onPendingBreathingHandled: () -> Unit = {},
     onStartSensingRequested: () -> Unit = {},
     onStopSensingRequested: () -> Unit = {},
 ) {
+    LaunchedEffect(pendingBreathingCommandId) {
+        val commandId = pendingBreathingCommandId ?: return@LaunchedEffect
+        if (navController.currentBackStackEntry?.destination?.route != CognitiveCloneDestinations.MAIN) {
+            navController.navigate(CognitiveCloneDestinations.MAIN) {
+                launchSingleTop = true
+            }
+        }
+        navController.navigate(CognitiveCloneDestinations.breathing(commandId)) {
+            launchSingleTop = true
+        }
+        onPendingBreathingHandled()
+    }
+
     NavHost(navController = navController, startDestination = CognitiveCloneDestinations.ONBOARDING) {
         composable(CognitiveCloneDestinations.ONBOARDING) {
             OnboardingScreen(

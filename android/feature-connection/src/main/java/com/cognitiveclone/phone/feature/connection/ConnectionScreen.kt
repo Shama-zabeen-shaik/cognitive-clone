@@ -18,11 +18,15 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -47,6 +51,8 @@ fun ConnectionScreen(viewModel: ConnectionViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val pairedDevices by viewModel.pairedBluetoothDevices.collectAsStateWithLifecycle()
+    var wifiHost by remember(profile.host) { mutableStateOf(profile.host) }
+    var wifiPort by remember(profile.port) { mutableStateOf(profile.port.toString()) }
 
     // Bluetooth device enumeration requires BLUETOOTH_CONNECT on modern
     // Android. Do not touch that API for the default USB/Wi-Fi modes.
@@ -115,6 +121,36 @@ fun ConnectionScreen(viewModel: ConnectionViewModel = hiltViewModel()) {
                     }
                     else -> {
                         Text(text = "Laptop endpoint: ${profile.host}:${profile.port}")
+                    }
+                }
+            }
+
+            if (profile.mode == ConnectionMode.WIFI) {
+                item {
+                    Text(
+                        text = "Use the laptop's Wi-Fi IP, not 127.0.0.1. Both devices must be on the same trusted network.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = wifiHost,
+                        onValueChange = { wifiHost = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Laptop Wi-Fi IP") },
+                        singleLine = true,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = wifiPort,
+                        onValueChange = { wifiPort = it.filter(Char::isDigit) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Port") },
+                        singleLine = true,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Button(onClick = { viewModel.saveWifiEndpoint(wifiHost, wifiPort.toIntOrNull() ?: 8420) }) {
+                        Text("Use Wi-Fi connection")
                     }
                 }
             }

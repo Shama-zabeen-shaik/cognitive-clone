@@ -101,8 +101,17 @@ class LiveStateService:
         if not events:
             return None
         self.last_distance_calibration_event_id = None
+        # Phone queues are intentionally replayed after a reconnect. The
+        # in-memory channel de-duplicates one live session, but a backend
+        # restart loses that cache while SQLite retains the original event.
+        # Treat persisted event ids as an idempotent replay, never as a
+        # connection-breaking integrity failure.
+        new_events: list[LiveSignalEvent] = []
         with session_scope() as session:
             for event in events:
+                if session.get(SignalEventRecord, event.event_id) is not None:
+                    logger.info("Ignoring replayed persisted signal event: %s", event.event_id)
+                    continue
                 session.add(
                     SignalEventRecord(
                         event_id=event.event_id,
@@ -117,7 +126,11 @@ class LiveStateService:
                         metadata_json=event.metadata,
                     )
                 )
-        for event in events:
+                new_events.append(event)
+        if not new_events:
+            return None
+
+        for event in new_events:
             if self.session_start is None:
                 self.session_start = event.timestamp
             model_signal = normalize_for_model(event)
@@ -132,7 +145,7 @@ class LiveStateService:
             )
             self._latest_source_mode = event.source_mode
 
-        for event in events:
+        for event in new_events:
             if event.signal_type != "button.calibrate_distance":
                 continue
             baseline = self.window_buffer.calibrate_screen_distance(event.timestamp)
@@ -152,7 +165,7 @@ class LiveStateService:
                     },
                 )
 
-        for event in events:
+        for event in new_events:
             if event.signal_type not in {"button.helpful", "button.not_helpful"}:
                 continue
             if self.current_intervention_id is None:
@@ -168,7 +181,7 @@ class LiveStateService:
             if outcome is not None:
                 await hub.broadcast("intervention.feedback", json.loads(outcome.model_dump_json()))
 
-        return await self.recompute_and_broadcast(events[-1].timestamp)
+        return await self.recompute_and_broadcast(new_events[-1].timestamp)
 
     async def recompute_and_broadcast(self, now: datetime) -> CurrentState:
         previous_intervention_id = self.current_intervention_id

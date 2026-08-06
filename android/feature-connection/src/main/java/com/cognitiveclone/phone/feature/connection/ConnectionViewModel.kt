@@ -91,6 +91,19 @@ class ConnectionViewModel @Inject constructor(
         }
     }
 
+    /** Saves a local-network endpoint and reconnects through the Wi-Fi transport. */
+    fun saveWifiEndpoint(host: String, port: Int) {
+        val normalizedHost = host.trim()
+        if (normalizedHost.isBlank() || port !in 1..65535) return
+        viewModelScope.launch {
+            connectionProfileStore.updateHost(normalizedHost)
+            connectionProfileStore.updatePort(port)
+            connectionProfileStore.updateMode(ConnectionMode.WIFI)
+            connectionRepository.disconnect()
+            registerDevice(appVersion())
+        }
+    }
+
     /** Persists the laptop's Bluetooth MAC address and switches to BLUETOOTH mode. */
     fun selectBluetoothDevice(address: String) {
         viewModelScope.launch {

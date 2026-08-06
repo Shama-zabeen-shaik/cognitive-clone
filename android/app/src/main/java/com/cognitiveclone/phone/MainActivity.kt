@@ -1,6 +1,7 @@
 package com.cognitiveclone.phone
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -10,6 +11,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import com.cognitiveclone.phone.navigation.CognitiveCloneNavHost
@@ -19,6 +23,8 @@ import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    private var pendingBreathingCommandId by mutableStateOf<String?>(null)
+
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) {
@@ -33,6 +39,8 @@ class MainActivity : ComponentActivity() {
             SeventhSenseTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     CognitiveCloneNavHost(
+                        pendingBreathingCommandId = pendingBreathingCommandId,
+                        onPendingBreathingHandled = { pendingBreathingCommandId = null },
                         onStartSensingRequested = ::startSensingWithNotificationPermission,
                         onStopSensingRequested = { SensingForegroundService.stop(this) },
                     )
@@ -40,6 +48,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         handleDevDeepLink(intent)
+        handleBreathingIntent(intent)
     }
 
     private fun startSensingWithNotificationPermission() {
@@ -59,6 +68,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleDevDeepLink(intent)
+        handleBreathingIntent(intent)
     }
 
     /**
@@ -71,5 +81,21 @@ class MainActivity : ComponentActivity() {
         if (uri.scheme == "cognitiveclone" && uri.host == "dev" && uri.pathSegments.firstOrNull() == "start-sensing") {
             startSensingWithNotificationPermission()
         }
+    }
+
+    private fun handleBreathingIntent(intent: Intent) {
+        if (intent.action != ACTION_START_BREATHING) return
+        pendingBreathingCommandId = intent.getStringExtra(EXTRA_BREATHING_COMMAND_ID)
+    }
+
+    companion object {
+        private const val ACTION_START_BREATHING = "com.cognitiveclone.phone.action.START_BREATHING"
+        private const val EXTRA_BREATHING_COMMAND_ID = "breathing_command_id"
+
+        fun breathingIntent(context: Context, commandId: String): Intent =
+            Intent(context, MainActivity::class.java)
+                .setAction(ACTION_START_BREATHING)
+                .putExtra(EXTRA_BREATHING_COMMAND_ID, commandId)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 }
