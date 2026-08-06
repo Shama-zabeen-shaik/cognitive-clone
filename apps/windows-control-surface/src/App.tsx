@@ -8,6 +8,7 @@ import { PhoneDevice } from "./pages/PhoneDevice";
 import { PrivacyLimitations } from "./pages/PrivacyLimitations";
 import { SignalExplorer } from "./pages/SignalExplorer";
 import { SystemStatus } from "./pages/SystemStatus";
+import { WatchDevice } from "./pages/WatchDevice";
 
 export function App() {
   return (
@@ -23,6 +24,7 @@ export function App() {
             <Route path="/interventions" element={<InterventionOutcomes />} />
             <Route path="/system" element={<SystemStatus />} />
             <Route path="/phone" element={<PhoneDevice />} />
+            <Route path="/watch" element={<WatchDevice />} />
             <Route path="/privacy" element={<PrivacyLimitations />} />
           </Routes>
         </main>
