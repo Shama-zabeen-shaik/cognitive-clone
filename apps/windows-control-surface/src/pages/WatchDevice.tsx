@@ -1,31 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { useLiveSocket } from "../hooks/useWebSocket";
 import { watchService } from "../services/watch";
+import type { WatchDeviceState } from "../services/watch";
 import type {
   DeviceCommandAckEvent,
   DeviceStateEvent,
   SignalHistoryPoint,
   WsEnvelope,
 } from "../types/api";
-
-// ---------------------------------------------------------------------------
-// Local types (watch-specific)
-// ---------------------------------------------------------------------------
-
-interface WatchDeviceState {
-  connected: boolean;
-  device_id: string | null;
-  session_id: string | null;
-  transport_mode: string | null;
-  capabilities: Array<{ name: string; state: string; notes?: string }>;
-  last_heartbeat: string | null;
-  last_feature_at: string | null;
-  last_sequence_number: number | null;
-  queue_size_reported: number | null;
-  battery_level: number | null;
-  baseline_maturity: number | null;
-  source_mode: string;
-}
 
 interface TrackedCommand {
   command_id: string;
@@ -101,7 +83,10 @@ export function WatchDevice() {
         const evt = envelope.payload as DeviceStateEvent;
         if (evt.device_type === "watch") refresh();
       } else if (envelope.topic === "device.command_ack") {
-        const evt = envelope.payload as DeviceCommandAckEvent & { user_feedback?: string };
+        const evt = envelope.payload as DeviceCommandAckEvent & {
+          device_type?: string;
+          user_feedback?: string;
+        };
         if (evt.device_type === "watch") {
           setCommands((prev) =>
             prev.map((c) =>
@@ -129,7 +114,7 @@ export function WatchDevice() {
     }
   };
 
-  const dispatch = (label: string, interventionType: string, extra?: object) =>
+  const dispatch = (label: string, interventionType: string, extra?: Record<string, unknown>) =>
     runAction(label, async () => {
       const res = await watchService.dispatchCommand(interventionType, extra);
       setCommands((prev) =>

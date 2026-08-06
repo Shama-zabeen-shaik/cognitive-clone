@@ -1,6 +1,21 @@
 import { api } from "../api/client";
 import type { SignalHistoryPoint } from "../types/api";
 
+export interface WatchDeviceState {
+  connected: boolean;
+  device_id: string | null;
+  session_id: string | null;
+  transport_mode: string | null;
+  capabilities: Array<{ name: string; state: string; notes?: string }>;
+  last_heartbeat: string | null;
+  last_feature_at: string | null;
+  last_sequence_number: number | null;
+  queue_size_reported: number | null;
+  battery_level: number | null;
+  baseline_maturity: number | null;
+  source_mode: string;
+}
+
 export interface WatchCommandDispatchResponse {
   command_id: string;
   intervention_type: string;
@@ -18,7 +33,7 @@ export interface WatchCommandStatus {
 }
 
 export const watchService = {
-  state: () => api.get<Record<string, unknown>>("/devices/watch/state"),
+  state: () => api.get<WatchDeviceState>("/devices/watch/state"),
 
   dispatchCommand: (interventionType: string, extra?: Record<string, unknown>) =>
     api.post<WatchCommandDispatchResponse>("/devices/watch/commands", {
