@@ -3,6 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from app.api import (
+    cognitive_buddy,
     dashboard,
     datasets,
     devices,
@@ -21,6 +22,7 @@ from app.api import (
 
 api_router = APIRouter()
 _modules = (
+    cognitive_buddy,
     health,
     features,
     datasets,

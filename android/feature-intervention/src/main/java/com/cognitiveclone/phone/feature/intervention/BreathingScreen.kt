@@ -89,6 +89,13 @@ fun BreathingScreen(
                 snapshot == null -> Text("Preparing...", style = MaterialTheme.typography.bodyLarge)
                 snapshot.isFinished -> CompletionContent(onDone)
                 else -> {
+                    CognitiveBuddyCard(
+                        buddyPresentation(
+                            mode = BuddyMode.BREATHING_TOGETHER,
+                            preferences = CognitiveBuddyPreferences(audioAllowed = false, meetingSafeMode = true),
+                        ),
+                    )
+                    Spacer(Modifier.height(20.dp))
                     BreathingContent(
                         snapshot = snapshot,
                         hapticsEnabled = hapticsEnabled,
@@ -126,7 +133,9 @@ private fun BreathingContent(
         Switch(checked = hapticsEnabled, onCheckedChange = onHapticsEnabledChange)
     }
     Spacer(Modifier.height(24.dp))
-    Text(text = phaseLabel(snapshot.phase), style = MaterialTheme.typography.headlineMedium)
+    Text(text = phaseMessage(snapshot.phase), style = MaterialTheme.typography.titleLarge)
+    Spacer(Modifier.height(6.dp))
+    Text(text = phaseLabel(snapshot.phase), style = MaterialTheme.typography.labelLarge)
     Spacer(Modifier.height(24.dp))
     Box(
         modifier = Modifier
@@ -153,9 +162,9 @@ private fun BreathingContent(
 private fun CompletionContent(onDone: () -> Unit) {
     Text(text = "✓", style = MaterialTheme.typography.displayLarge, color = MaterialTheme.colorScheme.primary)
     Spacer(Modifier.height(16.dp))
-    Text(text = "Well done", style = MaterialTheme.typography.headlineMedium)
+    Text(text = "One reset completed.", style = MaterialTheme.typography.headlineMedium)
     Spacer(Modifier.height(8.dp))
-    Text(text = "Breathing exercise complete.", style = MaterialTheme.typography.bodyMedium)
+    Text(text = "Good reset. I'll stay quiet unless you need me.", style = MaterialTheme.typography.bodyMedium)
     Spacer(Modifier.height(24.dp))
     Button(onClick = onDone) { Text("Done") }
 }
@@ -164,6 +173,12 @@ private fun phaseLabel(phase: BreathingCycleState.Phase): String = when (phase) 
     BreathingCycleState.Phase.INHALE -> "Inhale"
     BreathingCycleState.Phase.HOLD -> "Hold"
     BreathingCycleState.Phase.EXHALE -> "Exhale"
+}
+
+private fun phaseMessage(phase: BreathingCycleState.Phase): String = when (phase) {
+    BreathingCycleState.Phase.INHALE -> "I'm with you. Slowly breathe in."
+    BreathingCycleState.Phase.HOLD -> "Stay with the breath for a moment."
+    BreathingCycleState.Phase.EXHALE -> "Let it out slowly."
 }
 
 /** Maps phase + within-phase progress to a circle scale factor: grows 0.6->1.0 on inhale, holds at 1.0, shrinks 1.0->0.6 on exhale. */

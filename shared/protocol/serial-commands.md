@@ -40,3 +40,18 @@ against the actual firmware implementation.
 
 - [`../schemas/arduino_event_frame.schema.json`](../schemas/arduino_event_frame.schema.json)
 - [`../../firmware/arduino-unoq/README.md`](../../firmware/arduino-unoq/README.md)
+
+## Cognitive Buddy semantic commands
+
+The commands below describe the verified RouterBridge/LAN control intent, not
+the historical serial skeleton above. Pixels are the primary non-disruptive
+output. The optional buzzer and all audio stay disabled in meeting-safe mode.
+
+- `BUDDY:AMBIENT_ONLY` — soft teal or warm-white pixels; no buzzer.
+- `BUDDY:RECOVERY` — soft green/teal acknowledgement after a reset.
+- `BREATHING:START` — soft blue pixel pulse after the phone user accepts.
+- `BREATHING:STOP` — return pixels to the ambient state.
+- `STATE:CALM`, `STATE:LOAD_RISING`, `STATE:OVERLOAD` — green, amber, and
+  soft non-flashing red state cues.
+- `AUDIO:START` / `AUDIO:STOP` — local phone/laptop actions only; never a
+  default physical intervention.

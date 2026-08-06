@@ -20,7 +20,14 @@
       "type": "string",
       "format": "date-time",
       "description": "When the user last accepted the consent flow (see docs/privacy-and-consent.md)."
-    }
+    },
+    "audio_allowed": { "type": "boolean", "default": false },
+    "meeting_safe_mode": { "type": "boolean", "default": true },
+    "default_audio_in_meetings": { "type": "boolean", "default": false },
+    "preferred_intervention": { "type": "string", "enum": ["ambient_only", "guided_breathing", "silent_reset", "audio_breathing"], "default": "guided_breathing" },
+    "buddy_tone": { "type": "string", "enum": ["gentle", "minimal", "encouraging"], "default": "gentle" },
+    "show_buddy_visual": { "type": "boolean", "default": true },
+    "ambient_support_allowed": { "type": "boolean", "default": true }
   },
   "required": ["user_id", "enabled_devices"],
   "additionalProperties": false

@@ -10,7 +10,7 @@
     },
     "type": {
       "type": "string",
-      "enum": ["ambient_light", "haptic", "audio_cue", "notification"],
+      "enum": ["ambient_light", "haptic", "audio_cue", "notification", "guided_breathing", "ambient_only"],
       "description": "Kind of intervention being dispatched."
     },
     "trigger_reason": {
@@ -20,6 +20,11 @@
     "timestamp": {
       "type": "string",
       "format": "date-time"
+    },
+    "support_state": {
+      "type": "string",
+      "enum": ["offered", "waiting_for_acceptance", "accepted", "dismissed", "breathing_active", "ambient_only_active", "completed"],
+      "description": "Consent-first support lifecycle; never a diagnostic state."
     }
   },
   "required": ["intervention_id", "type", "trigger_reason", "timestamp"],
