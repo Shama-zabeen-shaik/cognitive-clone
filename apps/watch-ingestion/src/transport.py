@@ -137,6 +137,7 @@ class DirectBackendWatchTransport(WatchTransport):
         self._connected: bool = False
         self._sequence_number: int = 0
         self._recv_task: asyncio.Task | None = None
+        self._pending_feature_acks: dict[str, asyncio.Future[str]] = {}
 
     @property
     def connected(self) -> bool:
@@ -210,7 +211,12 @@ class DirectBackendWatchTransport(WatchTransport):
         return True
 
     async def _receive_loop(self) -> None:
-        """Receive commands from the backend."""
+        """Own every post-registration WebSocket receive.
+
+        The websockets client permits only one coroutine to call ``recv`` at
+        a time. Feature ACKs are routed to per-event futures here while watch
+        commands are dispatched to the command handler.
+        """
         try:
             async for raw in self._ws:
                 try:
@@ -219,41 +225,62 @@ class DirectBackendWatchTransport(WatchTransport):
                         cmd = WatchInterventionCommand.model_validate(msg)
                         if self._command_callback:
                             self._command_callback(cmd)
+                    elif msg.get("type") == "watch_feature_ack":
+                        event_id = msg.get("eventId") or msg.get("event_id")
+                        pending = self._pending_feature_acks.get(event_id)
+                        if pending is not None and not pending.done():
+                            pending.set_result(str(msg.get("status", "rejected")))
                 except Exception as exc:
                     logger.warning("Watch transport: error processing inbound frame: %s", exc)
-        except Exception:
-            pass
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.warning("Watch transport: receive loop stopped: %s", exc)
         finally:
             self._connected = False
+            self._queue.requeue_unacked_sent()
+            for pending in self._pending_feature_acks.values():
+                if not pending.done():
+                    pending.cancel()
+            self._pending_feature_acks.clear()
+
+    async def _send_feature_payload(self, event_id: str, payload_json: str) -> bool:
+        """Send one queued feature and await the ACK routed by receive loop."""
+        if not self._connected or self._ws is None:
+            return False
+
+        loop = asyncio.get_running_loop()
+        ack_future: asyncio.Future[str] = loop.create_future()
+        self._pending_feature_acks[event_id] = ack_future
+        self._queue.mark_sent(event_id)
+        try:
+            await self._ws.send(payload_json)
+            status = await asyncio.wait_for(ack_future, timeout=5.0)
+            if status in ("accepted", "duplicate"):
+                self._queue.mark_acked(event_id)
+                return True
+            self._queue.mark_failed(event_id)
+            return False
+        except asyncio.TimeoutError:
+            logger.warning("Watch transport: feature ACK timed out for %s", event_id)
+            self._queue.mark_failed(event_id)
+            return False
+        except Exception as exc:
+            logger.warning("Watch transport: send_feature_event failed: %s", exc)
+            self._queue.mark_failed(event_id)
+            return False
+        finally:
+            self._pending_feature_acks.pop(event_id, None)
 
     async def send_feature_event(self, event: WatchFeatureEvent) -> bool:
         """Send a feature event. Queues offline if not connected."""
         payload = json.loads(event.model_dump_json(by_alias=True))
         self._queue.enqueue(event.event_id, payload)
 
-        if not self._connected or self._ws is None:
-            return False
-
-        try:
-            await self._ws.send(event.model_dump_json(by_alias=True))
-            self._queue.mark_sent(event.event_id)
-            # Read ack
-            raw = await asyncio.wait_for(self._ws.recv(), timeout=5.0)
-            msg = json.loads(raw)
-            if msg.get("status") == "accepted":
-                self._queue.mark_acked(event.event_id)
-                return True
-            elif msg.get("status") == "duplicate":
-                self._queue.mark_acked(event.event_id)
-                return True
-            else:
-                self._queue.mark_failed(event.event_id)
-                return False
-        except Exception as exc:
-            logger.warning("Watch transport: send_feature_event failed: %s", exc)
-            self._queue.mark_failed(event.event_id)
-            self._connected = False
-            return False
+        return await self._send_feature_payload(
+            event.event_id,
+            event.model_dump_json(by_alias=True),
+        )
 
     async def send_command_ack(self, ack: WatchCommandAck) -> None:
         if not self._connected or self._ws is None:
@@ -288,12 +315,7 @@ class DirectBackendWatchTransport(WatchTransport):
             payload["sessionId"] = self._session_id
             payload["sessionToken"] = self._session_token
             try:
-                await self._ws.send(json.dumps(payload))
-                self._queue.mark_sent(entry.event_id)
-                raw = await asyncio.wait_for(self._ws.recv(), timeout=5.0)
-                msg = json.loads(raw)
-                if msg.get("status") in ("accepted", "duplicate"):
-                    self._queue.mark_acked(entry.event_id)
+                await self._send_feature_payload(entry.event_id, json.dumps(payload))
             except Exception as exc:
                 logger.warning("Watch transport: drain failed for %s: %s", entry.event_id, exc)
                 self._queue.mark_failed(entry.event_id)
@@ -304,6 +326,7 @@ class DirectBackendWatchTransport(WatchTransport):
 
     async def disconnect(self) -> None:
         self._connected = False
+        self._queue.requeue_unacked_sent()
         if self._recv_task:
             self._recv_task.cancel()
             self._recv_task = None

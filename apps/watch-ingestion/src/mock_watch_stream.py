@@ -309,10 +309,19 @@ class MockWatchStream:
         return self._sequence_number
 
     def _on_command(self, command: WatchInterventionCommand) -> None:
+        latency_ms = max(
+            0,
+            int((datetime.now(timezone.utc) - command.issued_at).total_seconds() * 1000),
+        )
+        self._metrics.record_command_latency(latency_ms)
         if self._command_handler:
             self._command_handler.handle_command(command)
 
     def _send_ack_sync(self, ack) -> None:
+        if ack.status.value == "COMPLETED":
+            self._metrics.record_command_completed()
+        elif ack.status.value == "CANCELLED":
+            self._metrics.record_command_cancelled()
         if self._transport:
             asyncio.create_task(self._transport.send_command_ack(ack))
 
@@ -370,7 +379,7 @@ class MockWatchStream:
         self._running = True
         start_time = datetime.now(timezone.utc)
         tick_count = 0
-        heartbeat_interval = 30
+        heartbeat_interval_ticks = max(1, int(30 / scenario.tick_interval_seconds))
         last_heartbeat_tick = 0
 
         try:
@@ -457,12 +466,14 @@ class MockWatchStream:
                 )
 
                 send_start = datetime.now(timezone.utc)
-                await self._transport.send_feature_event(event)
+                event_acked = await self._transport.send_feature_event(event)
                 send_latency_ms = int((datetime.now(timezone.utc) - send_start).total_seconds() * 1000)
                 self._metrics.record_event_latency(send_latency_ms)
+                if event_acked:
+                    self._metrics.record_event_acked()
 
                 # Heartbeat
-                if tick_count - last_heartbeat_tick >= heartbeat_interval:
+                if tick_count - last_heartbeat_tick >= heartbeat_interval_ticks:
                     await self._transport.send_heartbeat(
                         queue_size=self._transport._queue.active_count,
                         battery_level=battery,

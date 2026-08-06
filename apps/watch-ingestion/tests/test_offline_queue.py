@@ -79,6 +79,24 @@ class TestStatusTransitions:
         assert entry.status == EventStatus.ACKED
         assert entry.acked_at is not None
 
+    def test_late_mark_sent_cannot_move_acked_event_backwards(self):
+        q = OfflineQueue(max_size=10)
+        q.enqueue("evt-1", {})
+        q.mark_acked("evt-1")
+        q.mark_sent("evt-1")
+        assert q._index["evt-1"].status == EventStatus.ACKED
+
+    def test_requeue_unacked_sent_for_reconnect_replay(self):
+        q = OfflineQueue(max_size=10)
+        q.enqueue("evt-1", {})
+        q.enqueue("evt-2", {})
+        q.mark_sent("evt-1")
+        q.mark_acked("evt-2")
+
+        assert q.requeue_unacked_sent() == 1
+        assert q._index["evt-1"].status == EventStatus.PENDING
+        assert q._index["evt-2"].status == EventStatus.ACKED
+
     def test_mark_failed_increments_retry(self):
         q = OfflineQueue(max_size=10)
         q.enqueue("evt-1", {})

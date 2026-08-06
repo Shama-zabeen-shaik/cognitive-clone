@@ -31,14 +31,15 @@ param(
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 $BackendDir = Join-Path $Root "apps\windows-control-surface\backend"
+$WatchAppDir = Join-Path $Root "apps\watch-ingestion"
 $Python = Join-Path $BackendDir ".venv\Scripts\python.exe"
 
 Write-Host ""
-Write-Host "=== Seventh Sense — Watch Mock Demo ===" -ForegroundColor Cyan
+Write-Host "=== Seventh Sense - Watch Mock Demo ===" -ForegroundColor Cyan
 Write-Host "  Scenario : $Scenario" -ForegroundColor Yellow
 Write-Host "  Backend  : $BackendUrl" -ForegroundColor Yellow
 Write-Host "  Device ID: $DeviceId" -ForegroundColor Yellow
-Write-Host "  Source   : [SIMULATED] — physical watch NOT connected" -ForegroundColor Blue
+Write-Host "  Source   : [SIMULATED] - physical watch NOT connected" -ForegroundColor Blue
 Write-Host ""
 
 # Check backend is reachable
@@ -66,9 +67,9 @@ Write-Host ""
 & $Python -c @"
 import sys, os
 sys.path.insert(0, r'$BackendDir')
-sys.path.insert(0, r'$(Join-Path $Root "apps\watch-ingestion\src")')
+sys.path.insert(0, r'$WatchAppDir')
 import asyncio
-from mock_watch_stream import MockWatchStream
+from src.mock_watch_stream import MockWatchStream
 import json
 
 stream = MockWatchStream(

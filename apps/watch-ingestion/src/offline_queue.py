@@ -113,7 +113,7 @@ class OfflineQueue:
 
     def mark_sent(self, event_id: str) -> None:
         entry = self._index.get(event_id)
-        if entry:
+        if entry and entry.status == EventStatus.PENDING:
             entry.status = EventStatus.SENT
             entry.sent_at = datetime.now(timezone.utc)
 
@@ -139,6 +139,15 @@ class OfflineQueue:
                 )
             else:
                 entry.status = EventStatus.PENDING  # Re-queue for retry
+
+    def requeue_unacked_sent(self) -> int:
+        """Return SENT-but-unacknowledged rows to PENDING after disconnect."""
+        count = 0
+        for entry in self._queue:
+            if entry.status == EventStatus.SENT:
+                entry.status = EventStatus.PENDING
+                count += 1
+        return count
 
     # ---- state queries ------------------------------------------------------
 

@@ -10,6 +10,7 @@
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $PSScriptRoot
 $BackendDir = Join-Path $Root "apps\windows-control-surface\backend"
+$WatchAppDir = Join-Path $Root "apps\watch-ingestion"
 $Python = Join-Path $BackendDir ".venv\Scripts\python.exe"
 
 Write-Host ""
@@ -24,9 +25,9 @@ if (-not (Test-Path $Python)) {
 & $Python -c @"
 import sys
 sys.path.insert(0, r'$BackendDir')
-sys.path.insert(0, r'$(Join-Path $Root "apps\watch-ingestion\src")')
+sys.path.insert(0, r'$WatchAppDir')
 import json
-from real_watch_adapter_stub import RealWatchAdapterStub
+from src.real_watch_adapter_stub import RealWatchAdapterStub
 stub = RealWatchAdapterStub()
 report = stub.readiness_report()
 print(json.dumps(report, indent=2))
