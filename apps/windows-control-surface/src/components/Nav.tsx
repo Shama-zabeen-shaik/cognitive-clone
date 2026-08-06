@@ -9,6 +9,7 @@ const links = [
   { to: "/system", label: "System & Devices" },
   { to: "/phone", label: "Phone Device" },
   { to: "/watch", label: "Watch Device" },
+  { to: "/rb3", label: "RB3 Vision Kit" },
   { to: "/privacy", label: "Privacy & Limitations" },
 ];
 

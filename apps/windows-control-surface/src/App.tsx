@@ -6,6 +6,7 @@ import { MlTraining } from "./pages/MlTraining";
 import { ModelRegistry } from "./pages/ModelRegistry";
 import { PhoneDevice } from "./pages/PhoneDevice";
 import { PrivacyLimitations } from "./pages/PrivacyLimitations";
+import { Rb3Device } from "./pages/Rb3Device";
 import { SignalExplorer } from "./pages/SignalExplorer";
 import { SystemStatus } from "./pages/SystemStatus";
 import { WatchDevice } from "./pages/WatchDevice";
@@ -25,6 +26,7 @@ export function App() {
             <Route path="/system" element={<SystemStatus />} />
             <Route path="/phone" element={<PhoneDevice />} />
             <Route path="/watch" element={<WatchDevice />} />
+            <Route path="/rb3" element={<Rb3Device />} />
             <Route path="/privacy" element={<PrivacyLimitations />} />
           </Routes>
         </main>
