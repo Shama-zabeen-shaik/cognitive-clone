@@ -5,7 +5,8 @@ const links = [
   { to: "/signals", label: "My patterns", icon: "02", group: "personal" },
   { to: "/interventions", label: "Restore", icon: "03", group: "personal" },
   { to: "/system", label: "My devices", icon: "04", group: "foundation" },
-  { to: "/privacy", label: "Privacy", icon: "05", group: "foundation" },
+  { to: "/watch", label: "My watch", icon: "05", group: "foundation" },
+  { to: "/privacy", label: "Privacy", icon: "06", group: "foundation" },
 ];
 
 const groups = [
