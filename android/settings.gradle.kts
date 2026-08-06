@@ -17,6 +17,7 @@ dependencyResolutionManagement {
 rootProject.name = "cognitive-clone-phone"
 
 include(":app")
+include(":watch-app")
 include(":core:common")
 include(":core:model")
 include(":core:database")

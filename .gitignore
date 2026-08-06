@@ -67,6 +67,7 @@ apps/windows-control-surface/backend/var/
 *.log
 release/*
 !release/.gitkeep
+docs/wrd6100-hardware-probe.txt
 
 # Local assistant/editor settings
 .claude/settings.local.json

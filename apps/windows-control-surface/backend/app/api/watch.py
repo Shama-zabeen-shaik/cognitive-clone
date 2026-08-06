@@ -21,9 +21,12 @@ from app.schemas.watch_protocol import (
     WatchFeatureEvent,
     WatchHeartbeat,
     WatchRegistration,
-    WATCH_MOCK_PAIRING_TOKEN,
 )
-from app.services.watch_channel import WatchNotConnectedError, get_watch_channel
+from app.services.watch_channel import (
+    WatchNotConnectedError,
+    get_watch_channel,
+    get_watch_pairing_token,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -124,4 +127,4 @@ def watch_command_status(command_id: str) -> dict:
 def watch_pairing_token() -> dict:
     """Returns the well-known mock pairing token (dev/demo only).
     In production this would be gated behind environment=development."""
-    return {"pairing_token": WATCH_MOCK_PAIRING_TOKEN}
+    return {"pairing_token": get_watch_pairing_token()}

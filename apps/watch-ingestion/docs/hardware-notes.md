@@ -1,51 +1,67 @@
 # WRD6100 Hardware Notes
 
-**Status: No real hardware binding is implemented or claimed.**
+## Verified target
 
-Real WRD6100 access is not configured until verified tooling is available.
-All capabilities below are reported as `unknown` in real-hardware mode and
-`simulated` in mock mode. No capability is inferred from the device model
-name alone.
+- Watch: WRD6100 SKU1 DVT1.1
+- MCN: 10-82482-2015-REV:X7
+- Debug board: 25-63742-P1 PWB Sub Debug Board QRD V5.0
+- Debug FPC: 25-94160-P1 WRD100_DEBUG_FPC_V3.0 S0601 REVA
+- ADB serial used for validation: recorded in the local raw probe, not committed here
+- Product/device: `vienna for arm64` / `vienna64`
+- Platform: Qualcomm/QTI `vienna`, arm64-v8a, 4 GB DDR
+- OS: Android 16, API 36, userdebug/test-keys
+- Bootloader: unlocked; verified boot state orange; verity enforcing
 
-## Capability Table
+The inventory below was obtained from the physical device using Android
+`getprop`, `pm list features`, `dumpsys sensorservice`, `dumpsys battery`, and
+`dumpsys vibrator_manager`. Nothing is inferred from the model name alone.
 
-| Capability | Verification method | Available | Unavailable | Unknown | Permission required | Live implementation status | Fallback |
-|---|---|---|---|---|---|---|---|
-| accelerometer | Device inspection / SDK docs | — | — | ✓ | — | Not implemented | Mock: simulated 25 Hz |
-| gyroscope | Device inspection / SDK docs | — | — | ✓ | — | Not implemented | Mock: simulated 25 Hz |
-| step_activity | Device inspection / SDK docs | — | — | ✓ | — | Not implemented | Mock: simulated step count |
-| heart_rate | Device inspection / SDK docs | — | — | ✓ | — | Not implemented | Mock: simulated HR trend (not raw BPM) |
-| skin_temperature | Device inspection / SDK docs | — | — | ✓ | — | Not implemented | Mock: simulated trend (not raw °C) |
-| wear_detection | Device inspection / SDK docs | — | — | ✓ | — | Not implemented | Mock: simulated wear state |
-| battery | Device inspection / SDK docs | — | — | ✓ | — | Not implemented | Mock: simulated 0.0–1.0 |
-| haptic_actuator | Device inspection / SDK docs | — | — | ✓ | — | Not implemented | HapticSimulator: pulse timeline only |
-| display_prompts | Device inspection / SDK docs | — | — | ✓ | — | Not implemented | None |
-| button_feedback | Device inspection / SDK docs | — | — | ✓ | — | Not implemented | None |
-| background_sampling | Device inspection / SDK docs | — | — | ✓ | — | Not implemented | Mock: simulated continuous |
-| phone_relay | Device inspection / SDK docs | — | — | ✓ | — | Not implemented | MobileRelayWatchTransport (simulated) |
-| ambient_light | Device inspection / SDK docs | — | — | ✓ | — | Not implemented | None |
-| direct_wifi | Device inspection / SDK docs | — | — | ✓ | — | Not implemented | None |
+## Verified capability table
 
-## Legend
+| Capability | Real-device result | Evidence | Watch-app handling |
+|---|---|---|---|
+| accelerometer | Verified available | STMicro LSM6DSV, 1-239.98 Hz, wake/non-wake | Sampled on watch; derived movement only leaves device |
+| gyroscope | Verified available | STMicro LSM6DSV, 1-239.98 Hz | Advertised; not required by first feature build |
+| step activity | Verified available | QTI step detector and wrist pedometer | Permission declared; integration follows motion path |
+| heart rate / PPG | Verified unavailable in SensorManager | No heart-rate or PPG endpoint among physical sensors | Always reported unavailable; no fabricated BPM |
+| skin temperature | Verified available | Sensylink CT7117X, `qti.sensor.skin_temp` | Relative trend/baseline derived on watch |
+| ambient temperature | Verified available | Sensylink CT7117X Android type 13 | Not used as skin temperature |
+| ambient light | Verified available | TI OPT3001 | Available for later context fusion |
+| pressure | Verified available | Bosch BMP5 | Available for later elevation/context features |
+| magnetic field | Verified available | AKM AK0991x | Available for later orientation features |
+| wrist tilt | Verified available | QTI wrist tilt gesture | Available for later gesture/context features |
+| stationary/motion detect | Verified available | QTI stationary and motion detectors | Available for low-power wake decisions |
+| Electro Neuro Graph | Endpoint present, semantics unverified | STMicro STENG1AX `qti.sensor.eng` | Excluded until vendor semantics and units are verified |
+| wear detection | Verified unavailable as a dedicated endpoint | No verified wear-state sensor | Sent as null; no temperature-based guess |
+| battery | Verified available | Android Battery Service | Normalized level and charging state |
+| haptic actuator | Verified available | Amplitude control; click/double/tick/thud/pop/heavy-click | Real command timelines rendered on physical watch |
+| display prompts | Verified available | Android watch display/UI | Dedicated watch UI module |
+| background sampling | Implemented, device validation pending | Android health foreground service | Persistent notification and bounded offline queue |
+| Bluetooth LE | Verified available | Android hardware feature | Candidate for later phone relay |
+| direct Wi-Fi | Verified available | Android Wi-Fi feature | Candidate production transport; ADB reverse first |
 
-- **Verified on real hardware**: Not applicable — no real hardware binding exists.
-- **Verified in simulator**: All mock capabilities are verified in the mock stream.
-- **Implemented but unverified**: Not applicable.
-- **Unsupported**: Not determined — requires device inspection.
-- **Not attempted**: All real hardware bindings.
+## Privacy boundary
 
-## To implement real hardware support
+Raw acceleration and temperature samples are retained only in bounded memory
+inside the watch process. The laptop receives derived motion intensity,
+variability, stillness duration, relative skin-temperature trend, confidence,
+coverage, battery state, and intervention state. The app makes no diagnosis or
+medical claim.
 
-1. Obtain verified SDK documentation for the WRD6100 SKU1 DVT1.1.
-2. Verify each capability against actual device inspection and installed tooling.
-3. Update `src/capabilities.py` to reflect verified states.
-4. Replace `RealWatchAdapterStub` with a real implementation.
-5. Update `docs/watch-real-device-validation.md` with verification results.
-6. Update this table.
+## Development transport
 
-## Debug board
+Initial real-device validation uses ADB reverse:
 
-Debug board: 25-63742-P1 PWB Sub Debug Board QRD V5.0
+```powershell
+adb -s <watch-serial> reverse tcp:8420 tcp:8420
+```
 
-No debug board procedures are implemented or claimed. Procedures must be
-verified against actual board documentation before implementation.
+The watch then connects to
+`ws://127.0.0.1:8420/api/v1/devices/watch/ws` using transport mode
+`direct_backend`. The backend consequently labels the source as `live`, not
+`simulated`.
+
+For untethered operation, the persistent primary endpoint is set to the
+laptop's LAN address. The watch rotates between Wi-Fi and localhost endpoints,
+so loss of the debug-board connection does not stop sensing; events remain in
+the bounded local queue until a reachable transport is restored.

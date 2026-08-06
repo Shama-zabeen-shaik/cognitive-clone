@@ -16,6 +16,7 @@ decision maker. No diagnosis, no medical claims.
 from __future__ import annotations
 
 import logging
+import os
 import secrets
 from collections import deque
 from datetime import UTC, datetime
@@ -49,10 +50,10 @@ _RECENT_EVENT_IDS_MAXLEN = 500
 _DEFAULT_COMMAND_EXPIRY_SECONDS = 120
 
 
-def _get_watch_pairing_token() -> str:
-    """Accept the well-known mock/relay token. For real hardware, this would
-    be a per-process secret like the phone's pairing token."""
-    return WATCH_MOCK_PAIRING_TOKEN
+def get_watch_pairing_token() -> str:
+    """Use a provisioned token when configured, retaining the local token for
+    the isolated hackathon development environment."""
+    return os.getenv("SEVENTH_SENSE_WATCH_PAIRING_TOKEN", WATCH_MOCK_PAIRING_TOKEN)
 
 
 class _PendingWatchCommand:
@@ -95,7 +96,7 @@ class WatchDeviceChannel:
     async def handle_registration(self, ws: Any, registration: WatchRegistration) -> WatchRegistrationAck:
         # Accept the well-known mock/relay token; real hardware would use a
         # per-process secret (same pattern as phone channel).
-        token_ok = registration.pairing_token == _get_watch_pairing_token()
+        token_ok = registration.pairing_token == get_watch_pairing_token()
         if not token_ok:
             logger.warning(
                 "Watch registration rejected: pairing token mismatch (device_id=%s)",
