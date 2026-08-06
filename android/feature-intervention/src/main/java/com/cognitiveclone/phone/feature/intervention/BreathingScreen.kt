@@ -7,8 +7,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -17,12 +19,18 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.unit.dp
@@ -54,6 +62,20 @@ fun BreathingScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(state.isCancelled) { if (state.isCancelled) onDone() }
 
+    val snapshot = state.snapshot
+    val context = LocalContext.current
+    val hapticPlayer = remember(context) { BreathingHapticPlayer(context) }
+    var hapticsEnabled by rememberSaveable { mutableStateOf(true) }
+
+    // completedCycles is part of the key so INHALE is cued again at the
+    // beginning of every cycle, while ordinary 50 ms timer ticks do not
+    // retrigger vibration.
+    LaunchedEffect(snapshot?.phase, snapshot?.completedCycles, snapshot?.isFinished) {
+        if (snapshot != null && hapticsEnabled) {
+            hapticPlayer.play(hapticCueFor(snapshot))
+        }
+    }
+
     Scaffold { paddingValues ->
         Column(
             modifier = Modifier
@@ -63,12 +85,15 @@ fun BreathingScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            val snapshot = state.snapshot
             when {
                 snapshot == null -> Text("Preparing...", style = MaterialTheme.typography.bodyLarge)
                 snapshot.isFinished -> CompletionContent(onDone)
                 else -> {
-                    BreathingContent(snapshot)
+                    BreathingContent(
+                        snapshot = snapshot,
+                        hapticsEnabled = hapticsEnabled,
+                        onHapticsEnabledChange = { hapticsEnabled = it },
+                    )
                     Spacer(Modifier.height(32.dp))
                     OutlinedButton(onClick = { viewModel.cancel() }) { Text("Cancel") }
                 }
@@ -78,13 +103,29 @@ fun BreathingScreen(
 }
 
 @Composable
-private fun BreathingContent(snapshot: BreathingCycleState.Snapshot) {
+private fun BreathingContent(
+    snapshot: BreathingCycleState.Snapshot,
+    hapticsEnabled: Boolean,
+    onHapticsEnabledChange: (Boolean) -> Unit,
+) {
     val scale by animateFloatAsState(
         targetValue = visualScaleFor(snapshot.phase, snapshot.phaseFraction),
         animationSpec = tween(durationMillis = 250, easing = LinearEasing),
         label = "breathing-circle-scale",
     )
 
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = if (hapticsEnabled) "Gentle haptics on" else "Haptics off",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Switch(checked = hapticsEnabled, onCheckedChange = onHapticsEnabledChange)
+    }
+    Spacer(Modifier.height(24.dp))
     Text(text = phaseLabel(snapshot.phase), style = MaterialTheme.typography.headlineMedium)
     Spacer(Modifier.height(24.dp))
     Box(

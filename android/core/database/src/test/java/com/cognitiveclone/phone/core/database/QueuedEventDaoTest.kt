@@ -92,6 +92,33 @@ class QueuedEventDaoTest {
     }
 
     @Test
+    fun `late markSent cannot move an acknowledged row backwards`() = runTest {
+        dao.enqueue(entity("e1", 1))
+
+        // The server can ACK before the socket-send coroutine resumes.
+        dao.markAcked("e1")
+        dao.markSentIfPending("e1")
+
+        assertEquals(QueuedEventStatus.ACKED, dao.findById("e1")?.status)
+        assertEquals(0, dao.activeCount())
+    }
+
+    @Test
+    fun `replay batch includes pending and unacknowledged sent rows only`() = runTest {
+        dao.enqueue(entity("pending", 1))
+        dao.enqueue(entity("sent", 2))
+        dao.markSentIfPending("sent")
+        dao.enqueue(entity("acked", 3))
+        dao.markAcked("acked")
+        dao.enqueue(entity("dead", 4))
+        dao.markDeadLetter("dead")
+
+        val replay = dao.nextReplayBatch(limit = 10)
+
+        assertEquals(listOf("pending", "sent"), replay.map { it.eventId })
+    }
+
+    @Test
     fun `markFailedIncrementRetry increments retryCount without changing status`() = runTest {
         dao.enqueue(entity("e1", 1))
         dao.markFailedIncrementRetry("e1")

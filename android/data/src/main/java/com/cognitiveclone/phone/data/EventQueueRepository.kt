@@ -41,7 +41,11 @@ class EventQueueRepository @Inject constructor(
     suspend fun nextBatch(limit: Int = DEFAULT_BATCH_SIZE): List<QueuedEventEntity> =
         queuedEventDao.nextBatch(status = QueuedEventStatus.PENDING, limit = limit)
 
-    suspend fun markSent(eventId: String) = queuedEventDao.updateStatus(eventId, QueuedEventStatus.SENT)
+    /** Includes SENT rows whose ACK may have been lost when reconnecting. */
+    suspend fun nextReplayBatch(afterSequenceNumber: Long = -1L, limit: Int = DEFAULT_BATCH_SIZE): List<QueuedEventEntity> =
+        queuedEventDao.nextReplayBatch(afterSequenceNumber = afterSequenceNumber, limit = limit)
+
+    suspend fun markSent(eventId: String) = queuedEventDao.markSentIfPending(eventId)
 
     suspend fun markAcked(eventId: String) = queuedEventDao.markAcked(eventId)
 

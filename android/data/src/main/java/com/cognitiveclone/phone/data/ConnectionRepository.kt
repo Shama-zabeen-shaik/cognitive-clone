@@ -293,18 +293,27 @@ class ConnectionRepository @Inject constructor(
      * marked SENT here; [handleInboundFrame]'s per-event acks are what
      * actually mark them ACKED once the server confirms.
      */
-    private suspend fun drainQueue() {
+    private suspend fun drainQueue(replaySent: Boolean = false) {
         if (_state.value.session == null) return
         val transport = activeTransport ?: return
         var totalSent = 0
+        var replayCursor = -1L
         while (true) {
             val session = _state.value.session ?: break
-            val batch = eventQueueRepository.nextBatch(limit = EVENT_BATCH_SIZE)
+            val batch = if (replaySent) {
+                eventQueueRepository.nextReplayBatch(
+                    afterSequenceNumber = replayCursor,
+                    limit = EVENT_BATCH_SIZE,
+                )
+            } else {
+                eventQueueRepository.nextBatch(limit = EVENT_BATCH_SIZE)
+            }
             if (batch.isEmpty()) break
             val frames = batch.map { eventQueueRepository.toEventFrame(it, session.sessionId, session.sessionToken) }
             if (!transport.sendEventBatch(EventBatchFrame(events = frames))) break
             batch.forEach { eventQueueRepository.markSent(it.eventId) }
             totalSent += batch.size
+            if (replaySent) replayCursor = batch.last().sequenceNumber
             if (batch.size < EVENT_BATCH_SIZE) break
         }
         if (totalSent > 0) onSyncCompleted()
@@ -363,7 +372,7 @@ class ConnectionRepository @Inject constructor(
                     )
                     // A fresh (or renewed, post-reconnect) session is exactly
                     // when anything queued while disconnected needs flushing.
-                    drainQueue()
+                    drainQueue(replaySent = true)
                 } else {
                     onRegistrationRejected(ack.reason)
                 }

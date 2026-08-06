@@ -38,8 +38,19 @@ abstract class QueuedEventDao {
     @Query("SELECT * FROM queued_events WHERE status = :status ORDER BY sequenceNumber ASC LIMIT :limit")
     abstract suspend fun nextBatch(status: QueuedEventStatus = QueuedEventStatus.PENDING, limit: Int = 50): List<QueuedEventEntity>
 
+    @Query("SELECT * FROM queued_events WHERE status IN ('PENDING', 'SENT') AND sequenceNumber > :afterSequenceNumber ORDER BY sequenceNumber ASC LIMIT :limit")
+    abstract suspend fun nextReplayBatch(afterSequenceNumber: Long = -1L, limit: Int = 50): List<QueuedEventEntity>
+
     @Query("UPDATE queued_events SET status = :status WHERE eventId = :eventId")
     abstract suspend fun updateStatus(eventId: String, status: QueuedEventStatus)
+
+    /**
+     * Monotonic transition for a successful socket write. A fast server ACK
+     * can arrive before the sending coroutine resumes; in that case the row
+     * is already ACKED and must never be moved backwards to SENT.
+     */
+    @Query("UPDATE queued_events SET status = 'SENT' WHERE eventId = :eventId AND status = 'PENDING'")
+    abstract suspend fun markSentIfPending(eventId: String)
 
     @Query("UPDATE queued_events SET status = 'ACKED' WHERE eventId = :eventId")
     abstract suspend fun markAcked(eventId: String)
