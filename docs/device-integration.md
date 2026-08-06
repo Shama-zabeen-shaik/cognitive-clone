@@ -53,13 +53,28 @@ TBD where not yet confirmed against the actual device SDK.
 ## 4. RB3 Gen 2 Vision Kit
 
 - **Role:** Environmental context — lighting level, motion/environment load,
-  non-identifying privacy-safe features only. No face recognition. No raw
-  video storage by default.
-- **Integration path:** TBD — verify against device SDK for the camera/vision
-  pipeline API.
-- **Transport:** TBD.
-- **Status:** Not started. See
-  [`apps/rb3-vision-context/README.md`](../apps/rb3-vision-context/README.md).
+  and coarse posture-proxy features, non-identifying privacy-safe features
+  only. No face recognition. No raw video storage or transmission.
+- **Integration path:** WS `/api/v1/devices/rb3/ws` — mirrors the watch's
+  per-device bidirectional channel pattern (registration → feature events
+  → command dispatch/ack → heartbeat). Every environmental/posture feature
+  passes through a strict CAPTURE → DERIVE → DISCARD pipeline
+  (`apps/rb3-vision-context/src/frame_pipeline.py`) before anything leaves
+  the device — no pixel data, image buffer, or biometric identifier is ever
+  created, stored, or transmitted. See
+  [`apps/rb3-vision-context/docs/privacy-model.md`](../apps/rb3-vision-context/docs/privacy-model.md).
+- **Transport:** `mock` (fully operational) / `direct_backend` (implemented,
+  unverified on real hardware) / `stub` (honest failure for unverified real
+  hardware). No camera device path, QIM/QNN SDK invocation, or NPU execution
+  has been verified against this repository.
+- **Status:** Mock path fully operational — registration, feature-event
+  ingestion into the central fusion pipeline, capture pause/resume and
+  baseline-recalibration control commands, offline queue, reconnect, and the
+  dashboard RB3 Vision Kit page are all implemented and tested. Real
+  hardware: not started. See
+  [`apps/rb3-vision-context/README.md`](../apps/rb3-vision-context/README.md)
+  and
+  [`docs/rb3-real-device-validation.md`](rb3-real-device-validation.md).
 
 ## 5. Arduino UNO Q
 
