@@ -219,7 +219,14 @@ class WatchDeviceChannel:
                 device_id=did, device_type=DeviceType.watch, timestamp=ts,
                 signal_type="heart_rate_delta_from_baseline", value=hr_value,
                 unit="bpm", quality=event.hr_signal_quality, source_mode=source,
-                metadata={**meta_base, "hr_trend": event.hr_trend},
+                metadata={
+                    **meta_base,
+                    "hr_trend": event.hr_trend,
+                    "hr_algorithm": event.hr_algorithm,
+                    "hr_baseline_maturity": event.hr_baseline_maturity,
+                    "ppg_sample_coverage": event.ppg_sample_coverage,
+                    "hr_status": event.hr_status,
+                },
             ))
 
         # Skin temperature (only when quality > 0 and not "unavailable")

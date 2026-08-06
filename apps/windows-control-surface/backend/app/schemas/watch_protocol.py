@@ -146,6 +146,10 @@ class WatchFeatureEvent(BaseModel):
     hr_trend: str = Field(default="unavailable", alias="hrTrend")
     hr_relative_to_baseline: float | None = Field(default=None, alias="hrRelativeToBaseline")
     hr_signal_quality: float = Field(default=0.0, ge=0.0, le=1.0, alias="hrSignalQuality")
+    hr_algorithm: str | None = Field(default=None, alias="hrAlgorithm")
+    hr_baseline_maturity: float = Field(default=0.0, ge=0.0, le=1.0, alias="hrBaselineMaturity")
+    ppg_sample_coverage: float = Field(default=0.0, ge=0.0, le=1.0, alias="ppgSampleCoverage")
+    hr_status: str = Field(default="unavailable", alias="hrStatus")
 
     # Skin temperature features (only when capability is verified_available or simulated)
     skin_temp_trend: str = Field(default="unavailable", alias="skinTempTrend")

@@ -19,7 +19,7 @@ clearly separated from this physical-device evidence.
 | Temperature | CT7117X ambient and skin-temperature endpoints |
 | Context | OPT3001 light, BMP5 pressure, AK0991x magnetic field |
 | Haptics | Real vibrator HAL with amplitude control and six effects |
-| Heart rate | No standard heart-rate/PPG endpoint exposed in this firmware |
+| Heart rate | PPG hardware reported by sensor POC; exact Aspen raw-sample API binding still pending |
 | Networking | BLE and Wi-Fi advertised by Android |
 | Untethered data | Direct Wi-Fi to laptop `192.168.1.81:8420`; no ADB device or reverse tunnel |
 
@@ -35,7 +35,8 @@ clearly separated from this physical-device evidence.
 - Physical recovery haptics with ACCEPTED, STARTED and COMPLETED acknowledgments
 - Foreground health service for continuous sensing
 - Compact Seventh Sense watch UI with connection, activity, baseline and privacy state
-- Explicit `unavailable` heart-rate and null wear state
+- On-watch PPG-to-BPM POC with motion/quality rejection and null wear state
+- Conservative fallback to `unavailable` when Aspen does not expose a compatible raw PPG endpoint
 
 ## Validation matrix
 
@@ -56,7 +57,9 @@ clearly separated from this physical-device evidence.
 | Physical haptic | Passed | User felt Wi-Fi command; backend reached `COMPLETED` |
 | Event-to-dashboard P95 | Pending | Under 1 second |
 | Command-to-haptic P95 | Pending | One quiet-check-in completion observed in 402 ms; P95 requires repeated trials |
-| Heart rate | Correctly unavailable | No fabricated HR values emitted |
+| PPG estimator unit tests | Passed | Clean 72/150 BPM accepted; flat and motion-contaminated windows rejected |
+| PPG SensorManager adapter | Built; physical binding pending | Sensor POC must provide exact Aspen string type, channel layout, and sampling contract |
+| Heart-rate accuracy | Pending; not production-approved | Must meet the reference-device KPI in `watch-ppg-heart-rate-poc.md` before use beyond POC |
 
 ## Build and deployment
 

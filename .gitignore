@@ -69,6 +69,10 @@ release/*
 !release/.gitkeep
 docs/wrd6100-hardware-probe.txt
 
+# Authenticated vendor SDKs and local Android build state
+android/.android-codex/
+android/watch-app/libs/*.aar
+
 # Local assistant/editor settings
 .claude/settings.local.json
 

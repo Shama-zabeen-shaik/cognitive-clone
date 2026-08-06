@@ -6,7 +6,8 @@ import { TrendChart } from "../components/TrendChart";
 import { useLiveSocket } from "../hooks/useWebSocket";
 import { dashboardService } from "../services/dashboard";
 import { simulationService } from "../services/simulation";
-import type { CurrentState, ModelInputSnapshot, ScenarioMeta, StateHistoryPoint, WsEnvelope } from "../types/api";
+import { systemService } from "../services/system";
+import type { CurrentState, ModelInputSnapshot, ScenarioMeta, StateHistoryPoint, SystemStatus, WsEnvelope } from "../types/api";
 
 const PROFILE_NAME = "Shama";
 
@@ -40,9 +41,10 @@ function stateNarrative(state: CurrentState) {
   };
 }
 
-function deviceIsActive(state: CurrentState, terms: string[]) {
-  const active = state.active_devices.map((device) => device.toLowerCase());
-  return active.some((device) => terms.some((term) => device.includes(term)));
+function deviceIsConnected(status: SystemStatus | null, type: string) {
+  return status?.device_adapters.device_states.some(
+    (device) => device.device_type === type && device.connected,
+  ) ?? false;
 }
 
 function DeviceCard({
@@ -80,6 +82,7 @@ export function LiveState() {
   const [state, setState] = useState<CurrentState | null>(null);
   const [modelInputs, setModelInputs] = useState<ModelInputSnapshot>({ features: {} });
   const [history, setHistory] = useState<StateHistoryPoint[]>([]);
+  const [systemStatus, setSystemStatus] = useState<SystemStatus | null>(null);
   const [scenarios, setScenarios] = useState<ScenarioMeta[]>([]);
   const [selectedScenario, setSelectedScenario] = useState<string>("");
   const [simRunning, setSimRunning] = useState(false);
@@ -88,14 +91,16 @@ export function LiveState() {
 
   const refresh = useCallback(async () => {
     try {
-      const [current, recent, inputs] = await Promise.all([
+      const [current, recent, inputs, devices] = await Promise.all([
         dashboardService.currentState(),
         dashboardService.history(15),
         dashboardService.modelInputs(),
+        systemService.status(),
       ]);
       setState(current);
       setHistory(recent.points);
       setModelInputs(inputs);
+      setSystemStatus(devices);
       setError(null);
     } catch (refreshError) {
       setError(String(refreshError));
@@ -165,8 +170,9 @@ export function LiveState() {
 
   const narrative = stateNarrative(state);
   const laptopActive = true;
-  const phoneActive = deviceIsActive(state, ["phone", "galaxy", "android"]);
-  const arduinoActive = deviceIsActive(state, ["arduino", "uno"]);
+  const phoneActive = deviceIsConnected(systemStatus, "phone");
+  const arduinoActive = deviceIsConnected(systemStatus, "arduino");
+  const watchActive = deviceIsConnected(systemStatus, "watch");
   const freshness = Object.entries(state.signal_freshness_seconds).sort((a, b) => a[1] - b[1]);
   const distance = modelInputs.features.screen_distance_mean_cm;
   const distanceBaseline = modelInputs.features.screen_distance_baseline_cm;
@@ -230,14 +236,15 @@ export function LiveState() {
 
       <section className="constellation-section">
         <div className="section-heading light-heading">
-          <div><span className="overline">The three-device constellation</span><h2>Each device knows less. Together, they understand more.</h2></div>
+          <div><span className="overline">The four-device constellation</span><h2>Each device knows less. Together, they understand more.</h2></div>
           <span className="local-proof"><i /> Cloud dependency: none</span>
         </div>
-        <div className="device-flow" aria-hidden="true"><span /><i /><span /><i /><span /></div>
+        <div className="device-flow" aria-hidden="true"><span /><i /><span /><i /><span /><i /><span /></div>
         <div className="device-grid">
           <DeviceCard number="01" name="Snapdragon X Elite" role="Private reasoning and orchestration" active={laptopActive} mode="local" />
           <DeviceCard number="02" name="Galaxy S25" role="Consent, context and recovery" active={phoneActive} mode={phoneActive ? "live" : "ready"} />
           <DeviceCard number="03" name="Arduino UNO Q" role="Physical sensing and ambient care" active={arduinoActive} mode={arduinoActive ? "live" : "ready"} />
+          <DeviceCard number="04" name="WRD6100 Watch" role="Wearable rhythm and recovery cues" active={watchActive} mode={watchActive ? "live" : "ready"} />
         </div>
         <div className="live-context-strip" aria-label="Live Arduino context entering the local model">
           <div className="live-context-intro">

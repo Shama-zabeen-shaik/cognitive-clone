@@ -4,13 +4,15 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val samsungHealthSensorSdk = file("libs/samsung-health-sensor-api-1.4.1.aar")
+
 android {
     namespace = "com.cognitiveclone.watch"
     compileSdk = 36
 
     defaultConfig {
         applicationId = "com.cognitiveclone.watch"
-        minSdk = 26
+        minSdk = 30
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
@@ -30,6 +32,10 @@ android {
     }
 
     buildFeatures { compose = true }
+
+    if (samsungHealthSensorSdk.exists()) {
+        sourceSets.getByName("main").java.srcDir("src/samsungSdk/java")
+    }
 }
 
 kotlin {
@@ -50,6 +56,11 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
+    implementation(libs.androidx.health.services.client)
+    implementation(libs.guava)
+    if (samsungHealthSensorSdk.exists()) {
+        implementation(files(samsungHealthSensorSdk))
+    }
 
     testImplementation(libs.junit)
 }

@@ -18,6 +18,8 @@ class WatchSocketClient(
     context: Context,
     private val deviceId: String,
     endpoints: List<String>,
+    private val ppgSensorInfo: PpgSensorInfo?,
+    private val processedHeartRateAvailable: Boolean,
     private val listener: Listener,
 ) {
     interface Listener {
@@ -151,7 +153,9 @@ class WatchSocketClient(
     private inner class SocketListener : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
             listener.onConnectionState(ConnectionState.REGISTERING)
-            webSocket.send(WatchProtocol.registration(deviceId).toString())
+            webSocket.send(
+                WatchProtocol.registration(deviceId, ppgSensorInfo, processedHeartRateAvailable).toString()
+            )
         }
 
         override fun onMessage(webSocket: WebSocket, text: String) {

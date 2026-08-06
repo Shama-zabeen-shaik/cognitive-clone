@@ -186,6 +186,22 @@ class TestFeatureEventIngestion:
         assert r1["status"] == "accepted"
         assert r10["status"] == "accepted"  # accepted for offline replay
 
+    def test_ppg_hr_metadata_is_preserved_without_raw_samples(self):
+        event = _make_feature_event()
+        event.hr_relative_to_baseline = 4.5
+        event.hr_algorithm = "ppg_time_domain_poc_v1"
+        event.hr_baseline_maturity = 0.6
+        event.ppg_sample_coverage = 0.95
+        event.hr_status = "estimating"
+
+        signals = WatchDeviceChannel._to_live_signal_events(event)
+        hr_signal = next(signal for signal in signals if signal.signal_type == "heart_rate_delta_from_baseline")
+
+        assert hr_signal.value == 4.5
+        assert hr_signal.metadata["hr_algorithm"] == "ppg_time_domain_poc_v1"
+        assert hr_signal.metadata["ppg_sample_coverage"] == 0.95
+        assert "ppg_samples" not in hr_signal.metadata
+
 
 class TestHeartbeat:
     @pytest.mark.asyncio

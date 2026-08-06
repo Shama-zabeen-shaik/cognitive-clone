@@ -13,7 +13,9 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.BatteryManager
+import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CoroutineScope
@@ -34,7 +36,13 @@ data class WatchUiState(
     val queueSize: Int = 0,
     val activityLevel: Double = 0.0,
     val skinTemperatureTrend: String = "calibrating",
+    val skinTemperatureCelsius: Float? = null,
+    val skinTemperatureStatus: String = "starting",
     val baselineMaturity: Double = 0.0,
+    val heartRateBpm: Double? = null,
+    val heartRateQuality: Double = 0.0,
+    val heartRateStatus: String = "ppg_api_unavailable",
+    val ppgSensorName: String? = null,
     val batteryLevel: Double? = null,
     val lastUpdateMs: Long? = null,
     val intervention: String? = null,
@@ -46,6 +54,11 @@ class WatchSensingService : Service(), SensorEventListener, WatchSocketClient.Li
     private lateinit var socketClient: WatchSocketClient
     private lateinit var haptics: WatchHaptics
     private val accumulator = WatchFeatureAccumulator()
+    private val heartRateEstimator = PpgHeartRateEstimator()
+    private lateinit var ppgAdapter: PpgSensorAdapter
+    private lateinit var healthServicesHeartRate: HealthServicesHeartRateSource
+    private lateinit var samsungSkinTemperature: SamsungSkinTemperatureSource
+    private var rawPpgRegistered = false
     private var emitter: Job? = null
     private lateinit var deviceId: String
     private var sequence = 0L
@@ -56,20 +69,32 @@ class WatchSensingService : Service(), SensorEventListener, WatchSocketClient.Li
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, notification("Starting private sensing…"))
 
-        deviceId = "wrd6100-${Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)}"
+        deviceId = "watch-${Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)}"
         sequence = getSharedPreferences("watch_state", MODE_PRIVATE).getLong("sequence", 0L)
         sensorManager = getSystemService(SensorManager::class.java)
+        ppgAdapter = PpgSensorAdapter(sensorManager)
+        healthServicesHeartRate = HealthServicesHeartRateSource(this)
+        healthServicesHeartRate.start()
+        samsungSkinTemperature = SamsungSkinTemperatureSource(this)
+        samsungSkinTemperature.start()
         haptics = WatchHaptics(this)
+        val ppgRegistered = registerVerifiedSensors()
+        rawPpgRegistered = ppgRegistered
         val primaryEndpoint = WatchEndpointStore(this).primaryEndpoint()
         socketClient = WatchSocketClient(
             context = this,
             deviceId = deviceId,
             endpoints = listOf(primaryEndpoint, DEFAULT_ENDPOINT),
+            ppgSensorInfo = ppgAdapter.info.takeIf { ppgRegistered },
+            processedHeartRateAvailable = true,
             listener = this,
         )
-        registerVerifiedSensors()
         socketClient.connect()
-        _state.value = _state.value.copy(serviceActive = true)
+        _state.value = _state.value.copy(
+            serviceActive = true,
+            ppgSensorName = ppgAdapter.info?.name,
+            heartRateStatus = "checking_heart_rate",
+        )
         startEmitter()
     }
 
@@ -82,6 +107,8 @@ class WatchSensingService : Service(), SensorEventListener, WatchSocketClient.Li
 
     override fun onDestroy() {
         emitter?.cancel()
+        healthServicesHeartRate.stop()
+        samsungSkinTemperature.stop()
         sensorManager.unregisterListener(this)
         socketClient.stop()
         haptics.cancel()
@@ -93,20 +120,27 @@ class WatchSensingService : Service(), SensorEventListener, WatchSocketClient.Li
         super.onDestroy()
     }
 
-    private fun registerVerifiedSensors() {
+    private fun registerVerifiedSensors(): Boolean {
         sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let {
             sensorManager.registerListener(this, it, 40_000, 1_000_000)
         }
         sensorManager.getSensorList(Sensor.TYPE_ALL)
             .firstOrNull { it.stringType == SKIN_TEMPERATURE_TYPE && !it.name.contains("Wakeup", true) }
             ?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
+        return ppgAdapter.register(this)
     }
 
     override fun onSensorChanged(event: SensorEvent) {
         val now = System.currentTimeMillis()
+        val elapsedMs = event.timestamp / 1_000_000L
         when {
-            event.sensor.type == Sensor.TYPE_ACCELEROMETER && event.values.size >= 3 ->
+            event.sensor.type == Sensor.TYPE_ACCELEROMETER && event.values.size >= 3 -> {
                 accumulator.addAcceleration(now, event.values[0], event.values[1], event.values[2])
+                heartRateEstimator.addAcceleration(elapsedMs, event.values[0], event.values[1], event.values[2])
+            }
+            ppgAdapter.isPpgEvent(event) -> ppgAdapter.sample(event)?.let {
+                heartRateEstimator.addPpgSample(elapsedMs, it)
+            }
             event.sensor.stringType == SKIN_TEMPERATURE_TYPE && event.values.isNotEmpty() ->
                 latestSkinTemperature = event.values[0].also {
                     accumulator.addSkinTemperature(now, it)
@@ -122,8 +156,21 @@ class WatchSensingService : Service(), SensorEventListener, WatchSocketClient.Li
             while (isActive) {
                 delay(FEATURE_INTERVAL_MS)
                 val now = System.currentTimeMillis()
+                val samsungTemperature = samsungSkinTemperature.reading()
+                samsungTemperature.celsius?.let { latestSkinTemperature = it }
                 latestSkinTemperature?.let { accumulator.addSkinTemperature(now, it) }
+                val displayedSkinTemperature = if (Build.MANUFACTURER.equals("samsung", true)) {
+                    samsungTemperature.celsius
+                } else {
+                    latestSkinTemperature
+                }
                 val features = accumulator.snapshot(now)
+                val platformHeartRate = healthServicesHeartRate.estimate(SystemClock.elapsedRealtime())
+                val heartRate = if (
+                    healthServicesHeartRate.canFallBackToRawPpg() && rawPpgRegistered
+                ) {
+                    heartRateEstimator.estimate(SystemClock.elapsedRealtime())
+                } else platformHeartRate
                 val battery = readBattery()
                 sequence += 1
                 getSharedPreferences("watch_state", MODE_PRIVATE).edit().putLong("sequence", sequence).apply()
@@ -132,6 +179,7 @@ class WatchSensingService : Service(), SensorEventListener, WatchSocketClient.Li
                         deviceId = deviceId,
                         sequence = sequence,
                         features = features,
+                        heartRate = heartRate,
                         batteryLevel = battery.first,
                         charging = battery.second,
                     )
@@ -144,7 +192,12 @@ class WatchSensingService : Service(), SensorEventListener, WatchSocketClient.Li
                 _state.value = _state.value.copy(
                     activityLevel = features.activityLevel,
                     skinTemperatureTrend = features.skinTempTrend,
+                    skinTemperatureCelsius = displayedSkinTemperature,
+                    skinTemperatureStatus = samsungTemperature.status,
                     baselineMaturity = features.baselineMaturity,
+                    heartRateBpm = heartRate.bpm,
+                    heartRateQuality = heartRate.signalQuality,
+                    heartRateStatus = heartRate.status,
                     batteryLevel = battery.first,
                     lastUpdateMs = now,
                 )
@@ -186,12 +239,12 @@ class WatchSensingService : Service(), SensorEventListener, WatchSocketClient.Li
         val type = command.optString("interventionType")
         if (type == "CANCEL") {
             haptics.cancel()
-            socketClient.sendCommandAck(commandId, "CANCELLED", "Cancelled on WRD6100")
+            socketClient.sendCommandAck(commandId, "CANCELLED", "Cancelled on ${Build.MODEL}")
             _state.value = _state.value.copy(intervention = null)
             return
         }
 
-        socketClient.sendCommandAck(commandId, "ACCEPTED", "Accepted by physical WRD6100")
+        socketClient.sendCommandAck(commandId, "ACCEPTED", "Accepted by physical ${Build.MODEL}")
         _state.value = _state.value.copy(intervention = type)
         val started = haptics.play(command) {
             socketClient.sendCommandAck(commandId, "COMPLETED", "Physical haptic timeline completed")
