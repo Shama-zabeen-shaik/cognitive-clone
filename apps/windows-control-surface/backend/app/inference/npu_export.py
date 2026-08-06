@@ -42,62 +42,76 @@ def _float_initializer(name: str, value):
     return onnx.numpy_helper.from_array(np.asarray(value, dtype=np.float32), name=name)
 
 
-def _add_relu_spline(nodes, initializers, *, score_name: str, calibrator, prefix: str) -> str:
-    """Represent ``numpy.interp``/isotonic prediction as a ReLU spline."""
+def _add_monotonic_ramp_spline(
+    nodes, initializers, *, score_name: str, calibrator, prefix: str
+) -> str:
+    """Represent isotonic interpolation as positive, clipped ramps.
+
+    A slope-delta/ReLU representation is exact in float32 but accumulates
+    cancellation error after HTP lowers it to float16. Isotonic values are
+    non-decreasing, so summing non-negative interval ramps is mathematically
+    equivalent and substantially more stable on Hexagon.
+    """
 
     thresholds = np.asarray(calibrator.X_thresholds_, dtype=np.float32)
     values = np.asarray(calibrator.y_thresholds_, dtype=np.float32)
     if thresholds.ndim != 1 or len(thresholds) < 2 or len(thresholds) != len(values):
         raise ValueError(f"{prefix}: invalid isotonic calibration thresholds")
-    deltas = np.diff(thresholds)
-    if np.any(deltas <= 0):
+    widths = np.diff(thresholds)
+    if np.any(widths <= 0):
         raise ValueError(f"{prefix}: isotonic thresholds must be strictly increasing")
-    slopes = np.diff(values) / deltas
+    value_deltas = np.diff(values)
+    if np.any(value_deltas < 0):
+        raise ValueError(f"{prefix}: isotonic values must be non-decreasing")
 
-    clip_min = f"{prefix}_clip_min"
-    clip_max = f"{prefix}_clip_max"
+    zero = f"{prefix}_zero"
+    one = f"{prefix}_one"
+    base = f"{prefix}_base_value"
     initializers.extend(
         [
-            _float_initializer(clip_min, thresholds[0]),
-            _float_initializer(clip_max, thresholds[-1]),
+            _float_initializer(zero, np.float32(0.0)),
+            _float_initializer(one, np.float32(1.0)),
+            _float_initializer(base, values[0]),
         ]
     )
-    clipped = f"{prefix}_clipped"
-    nodes.append(_node("Clip", [score_name, clip_min, clip_max], [clipped], f"{prefix}_clip"))
+    output = base
 
-    x0 = f"{prefix}_x0"
-    slope0 = f"{prefix}_slope0"
-    y0 = f"{prefix}_y0"
-    initializers.extend(
-        [
-            _float_initializer(x0, thresholds[0]),
-            _float_initializer(slope0, slopes[0]),
-            _float_initializer(y0, values[0]),
-        ]
-    )
-    shifted = f"{prefix}_shifted"
-    linear = f"{prefix}_linear"
-    output = f"{prefix}_base"
-    nodes.append(_node("Sub", [clipped, x0], [shifted], f"{prefix}_shift"))
-    nodes.append(_node("Mul", [shifted, slope0], [linear], f"{prefix}_first_slope"))
-    nodes.append(_node("Add", [linear, y0], [output], f"{prefix}_base_add"))
-
-    for index in range(1, len(slopes)):
+    for index, (width, value_delta) in enumerate(zip(widths, value_deltas, strict=True)):
+        if value_delta == 0:
+            continue
         knot = f"{prefix}_knot_{index}"
-        slope_delta = f"{prefix}_slope_delta_{index}"
+        interval_width = f"{prefix}_width_{index}"
+        interval_delta = f"{prefix}_value_delta_{index}"
         initializers.extend(
             [
                 _float_initializer(knot, thresholds[index]),
-                _float_initializer(slope_delta, slopes[index] - slopes[index - 1]),
+                _float_initializer(interval_width, width),
+                _float_initializer(interval_delta, value_delta),
             ]
         )
-        knot_shift = f"{prefix}_knot_shift_{index}"
-        relu = f"{prefix}_relu_{index}"
+        shifted = f"{prefix}_shifted_{index}"
+        progress = f"{prefix}_progress_{index}"
+        clipped_progress = f"{prefix}_clipped_progress_{index}"
         contribution = f"{prefix}_contribution_{index}"
         next_output = f"{prefix}_sum_{index}"
-        nodes.append(_node("Sub", [clipped, knot], [knot_shift], f"{prefix}_knot_sub_{index}"))
-        nodes.append(_node("Relu", [knot_shift], [relu], f"{prefix}_relu_node_{index}"))
-        nodes.append(_node("Mul", [relu, slope_delta], [contribution], f"{prefix}_weight_{index}"))
+        nodes.append(_node("Sub", [score_name, knot], [shifted], f"{prefix}_shift_{index}"))
+        nodes.append(_node("Div", [shifted, interval_width], [progress], f"{prefix}_scale_{index}"))
+        nodes.append(
+            _node(
+                "Clip",
+                [progress, zero, one],
+                [clipped_progress],
+                f"{prefix}_clip_{index}",
+            )
+        )
+        nodes.append(
+            _node(
+                "Mul",
+                [clipped_progress, interval_delta],
+                [contribution],
+                f"{prefix}_weight_{index}",
+            )
+        )
         nodes.append(_node("Add", [output, contribution], [next_output], f"{prefix}_add_{index}"))
         output = next_output
     return output
@@ -114,7 +128,7 @@ def build_multi_target_onnx(
     feature_names: list[str],
     output_path: Path,
     *,
-    opset: int = 17,
+    opset: int = 12,
     batch_size: int | None = 1,
 ) -> str:
     """Build and save a finite-input, missing-mask-aware ONNX model.
@@ -199,7 +213,7 @@ def build_multi_target_onnx(
                 ]
             )
             fold_outputs.append(
-                _add_relu_spline(
+                _add_monotonic_ramp_spline(
                     nodes,
                     initializers,
                     score_name=score,
@@ -254,7 +268,9 @@ def build_multi_target_onnx(
         producer_version="1.0",
         opset_imports=[helper.make_opsetid("", opset)],
     )
-    model.ir_version = min(model.ir_version, 10)
+    # QAIRT 2.32 ships ONNX 1.12 tooling (IR v8). The graph uses no newer IR
+    # features, so pinning avoids a misleading local checker warning.
+    model.ir_version = min(model.ir_version, 8)
     onnx.checker.check_model(model)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     onnx.save(model, output_path)

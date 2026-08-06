@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from app.inference.accelerated_backend import MultiTargetOnnxBackend
+from app.inference.qnn_cli_session import QnnNetRunSession
 
 
 class FakeSession:
@@ -84,3 +87,41 @@ def test_nonfunctional_backend_reports_fallback_reason(tmp_path: Path):
     assert not status["functional"]
     assert status["reason"] == "QNNExecutionProvider is unavailable"
 
+
+def test_qnn_cli_session_writes_inputs_and_reads_probabilities(tmp_path: Path, monkeypatch):
+    paths = {
+        name: tmp_path / name
+        for name in ("qnn-net-run.exe", "QnnHtp.dll", "model.bin")
+    }
+    for path in paths.values():
+        path.write_bytes(b"test")
+
+    def fake_run(command, **kwargs):
+        assert "--retrieve_context" in command
+        assert "--use_native_input_files" in command
+        input_list = Path(command[command.index("--input_list") + 1]).read_text(encoding="utf-8")
+        assert "features:=" in input_list
+        assert "missing_mask:=" in input_list
+        output_dir = Path(command[command.index("--output_dir") + 1]) / "Result_0"
+        output_dir.mkdir(parents=True)
+        np.asarray([0.1, 0.2, 0.3], dtype=np.float32).tofile(output_dir / "probabilities.raw")
+        return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    session = QnnNetRunSession(
+        runner_path=paths["qnn-net-run.exe"],
+        backend_path=paths["QnnHtp.dll"],
+        context_binary_path=paths["model.bin"],
+        output_count=3,
+    )
+
+    output = session.run(
+        None,
+        {
+            "features": np.asarray([[1.0, 2.0]], dtype=np.float32),
+            "missing_mask": np.asarray([[0.0, 1.0]], dtype=np.float32),
+        },
+    )[0]
+
+    assert output.shape == (1, 3)
+    assert output.tolist()[0] == pytest.approx([0.1, 0.2, 0.3])

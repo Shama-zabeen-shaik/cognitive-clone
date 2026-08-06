@@ -1,0 +1,103 @@
+{
+  "schema_version": "1.0",
+  "created_at": "2026-08-06T00:25:00Z",
+  "target": {
+    "device": "local Snapdragon X Elite laptop",
+    "soc": "SC8380XP",
+    "accelerator": "Hexagon HTP",
+    "precision": "FP16",
+    "qairt_version": "2.32.6.250402"
+  },
+  "source": {
+    "onnx_path": "../npu/seventh_sense_multi_target.onnx",
+    "onnx_sha256": "f68b781754dd2f04cdc94684b65f74702de607607155ff53692dd51da7b872f2",
+    "opset": 12
+  },
+  "artifacts": {
+    "dlc": {
+      "path": "seventh_sense_multi_target.dlc",
+      "sha256": "84e4927af9967dea34182e874f5f71f800f475687eecc49763433f6fd2dfe60e",
+      "bytes": 267799
+    },
+    "context_binary": {
+      "path": "seventh_sense_multi_target.bin",
+      "sha256": "48be916d6bfbcccd30c812700b13c762c3bdec42c0e9bcacddf08717bb6117d8",
+      "bytes": 520840
+    }
+  },
+  "compatibility_evidence": {
+    "local_context_generation": "passed",
+    "local_inference": "passed",
+    "local_runtime_path": "HTP user driver fallback after traditional DSP skeleton session was unavailable",
+    "cloud_quad": {
+      "run_id": "30f9cb80",
+      "target_device": "Snapdragon X Elite CRD",
+      "supported_operations_percent": 100,
+      "unsupported_operations": 0,
+      "context_binary_sha256": "d7bcbe45cd41a8a895da3a03cdbc247e1c1abaea06f8dbe5ed4d6c148792acfa",
+      "note": "Cloud conversion used the earlier committed graph; local evidence and hashes above describe the current numerically stable graph."
+    }
+  },
+  "accuracy": {
+    "case_count": 64,
+    "output_count": 192,
+    "missing_feature_injection_max_percent": 65,
+    "decision_threshold": 0.5,
+    "decision_flips": 0,
+    "targets": {
+      "overload_binary": {
+        "mae": 0.00027200084878131747,
+        "p95": 0.001177803426980972,
+        "p99": 0.003464418426156031,
+        "max_abs": 0.006690986454486847
+      },
+      "fatigue_binary": {
+        "mae": 0.0001648329198360443,
+        "p95": 0.000054137408733367864,
+        "p99": 0.003341756463050822,
+        "max_abs": 0.008359536528587341
+      },
+      "focus_decline_binary": {
+        "mae": 0.0002854292979463935,
+        "p95": 0.00032487511634826655,
+        "p99": 0.005063790529966323,
+        "max_abs": 0.012768104672431946
+      }
+    },
+    "gate": {
+      "max_abs_error": 0.015,
+      "max_p95_error": 0.002,
+      "max_decision_flips": 0,
+      "passed": true
+    }
+  },
+  "performance": {
+    "measured_iterations": 1000,
+    "qnn_net_run_inferences_per_second_including_io": 274.6948,
+    "average_net_run_inference_us": 3475,
+    "average_rpc_execute_us": 3433,
+    "average_qnn_accelerator_execute_us": 98,
+    "average_accelerator_execute_us": 78,
+    "average_accelerator_execute_excluding_wait_us": 51,
+    "min_net_run_inference_us": 3255,
+    "max_net_run_inference_us": 5766,
+    "hvx_threads": 4,
+    "power_measured": false,
+    "methodology_note": "Basic QAIRT profiling parsed successfully. The detailed profile viewer crashed after the completed inference run, so no metrics are inferred from that viewer. QNN CLI/RPC overhead dominates this very small graph; accelerator compute is faster than the current CPU development baseline, but end-to-end qnn-net-run is not."
+  },
+  "promotion": {
+    "context_binary_accuracy_gate_passed": true,
+    "dashboard_cli_bridge_smoke_test_passed": true,
+    "dashboard_cli_bridge_single_call_ms": 298.62670006696135,
+    "dashboard_end_to_end_smoke_test_passed": true,
+    "dashboard_end_to_end_smoke_test_ms": 338.5982000036165,
+    "dashboard_end_to_end_smoke_test_source_mode": "simulated",
+    "dashboard_runtime_selected": true,
+    "active_model_profile": {
+      "overload_binary": "m-c545c7ff6d4b",
+      "fatigue_binary": "m-6548a3ecef72",
+      "focus_decline_binary": "m-95d8b20087c8"
+    },
+    "reason": "The CLI bridge reaches Hexagon from the x64 Python service but starts a process/context per call. Use a resident native QNN or ONNX Runtime QNN session for production."
+  }
+}

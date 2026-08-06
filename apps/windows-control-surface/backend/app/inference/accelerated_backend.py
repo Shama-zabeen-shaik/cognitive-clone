@@ -2,7 +2,8 @@
 
 The accelerated backend is opt-in and never silently labels CPU execution as
 NPU execution. ``auto`` selects QNN only when ONNX Runtime exposes the QNN EP
-and session creation succeeds. Otherwise the existing sklearn backend remains
+and session creation succeeds. ``qnn_cli`` is an explicit transitional bridge
+to the native ARM64 runner. Otherwise the existing sklearn backend remains
 active and the diagnostic status records the exact reason.
 """
 
@@ -19,6 +20,7 @@ from pathlib import Path
 import numpy as np
 
 from app.core.paths import scoring_engine_dir
+from app.inference.qnn_cli_session import QnnNetRunSession
 
 
 @dataclass
@@ -72,6 +74,8 @@ class MultiTargetOnnxBackend:
     def name(self) -> str:
         if self.execution_provider == "QNNExecutionProvider":
             return "qualcomm_qnn_multi_target"
+        if self.execution_provider == QnnNetRunSession.provider_name:
+            return "qualcomm_qnn_hexagon_cli_bridge"
         if self.execution_provider == "CPUExecutionProvider":
             return "onnxruntime_cpu_multi_target"
         return "accelerated_multi_target"
@@ -87,7 +91,7 @@ class MultiTargetOnnxBackend:
         )
         if mode in {"off", "disabled", "sklearn_cpu"}:
             return cls(requested_mode=mode, manifest_path=manifest_path, reason="accelerator disabled by configuration")
-        if mode not in {"auto", "qnn", "onnx_cpu"}:
+        if mode not in {"auto", "qnn", "qnn_cli", "onnx_cpu"}:
             return cls(requested_mode=mode, manifest_path=manifest_path, reason=f"unsupported accelerator mode: {mode}")
         if not manifest_path.exists():
             return cls(requested_mode=mode, manifest_path=manifest_path, reason="NPU manifest not found")
@@ -104,6 +108,62 @@ class MultiTargetOnnxBackend:
             actual_hash = sha256(model_path.read_bytes()).hexdigest()
             if actual_hash != manifest.get("model_sha256"):
                 raise ValueError("model SHA-256 does not match manifest")
+
+            if mode == "qnn_cli":
+                qnn_manifest_path = Path(
+                    os.getenv(
+                        "SEVENTH_SENSE_QNN_MANIFEST",
+                        str(scoring_engine_dir() / "deployment" / "qnn" / "manifest.json"),
+                    )
+                )
+                qnn_manifest = json.loads(qnn_manifest_path.read_text(encoding="utf-8"))
+                if not qnn_manifest.get("accuracy", {}).get("gate", {}).get("passed"):
+                    raise ValueError("QNN hardware accuracy gate is not marked passed")
+                context_info = qnn_manifest["artifacts"]["context_binary"]
+                context_path = qnn_manifest_path.parent / context_info["path"]
+                if sha256(context_path.read_bytes()).hexdigest() != context_info["sha256"]:
+                    raise ValueError("QNN context binary SHA-256 does not match manifest")
+
+                qairt_root_value = os.getenv("SEVENTH_SENSE_QAIRT_ROOT") or os.getenv("QNN_SDK_ROOT")
+                if qairt_root_value:
+                    qairt_root = Path(qairt_root_value)
+                else:
+                    installed_root = Path("C:/Qualcomm/AIStack/QAIRT")
+                    versions = sorted((path for path in installed_root.glob("*") if path.is_dir()), reverse=True)
+                    if not versions:
+                        raise FileNotFoundError(
+                            "QAIRT was not found; set SEVENTH_SENSE_QAIRT_ROOT"
+                        )
+                    qairt_root = versions[0]
+                target = "aarch64-windows-msvc"
+                runner_path = Path(
+                    os.getenv(
+                        "SEVENTH_SENSE_QNN_RUNNER_PATH",
+                        str(qairt_root / "bin" / target / "qnn-net-run.exe"),
+                    )
+                )
+                backend_path = Path(
+                    os.getenv(
+                        "SEVENTH_SENSE_QNN_BACKEND_PATH",
+                        str(qairt_root / "lib" / target / "QnnHtp.dll"),
+                    )
+                )
+                session = QnnNetRunSession(
+                    runner_path=runner_path,
+                    backend_path=backend_path,
+                    context_binary_path=context_path,
+                    output_count=len(manifest["output"]["probabilities"]),
+                    timeout_seconds=float(os.getenv("SEVENTH_SENSE_QNN_TIMEOUT_SECONDS", "20")),
+                )
+                return cls(
+                    requested_mode=mode,
+                    manifest_path=manifest_path,
+                    session=session,
+                    execution_provider=QnnNetRunSession.provider_name,
+                    available_execution_providers=[QnnNetRunSession.provider_name],
+                    manifest=manifest,
+                )
+
             import onnxruntime as ort
 
             available = list(ort.get_available_providers())

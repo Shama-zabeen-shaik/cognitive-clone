@@ -124,7 +124,7 @@ def main() -> int:
         "created_at": datetime.now(UTC).isoformat(),
         "model_path": model_path.name,
         "model_sha256": digest,
-        "opset": 17,
+        "opset": 12,
         "feature_names": feature_names,
         "inputs": {"features": "float32[1,34] finite values", "missing_mask": "float32[1,34] 0/1"},
         "output": {"probabilities": TARGET_ORDER},

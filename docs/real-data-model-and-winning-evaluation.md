@@ -144,8 +144,11 @@ against the currently active model.
 - **Snapdragon X Elite laptop:** private live inference, personalization,
   orchestration, WebSocket service, dashboard, and physical-response loop.
 - **QAIRT/QNN:** the production runtime for the compact ONNX/QNN artifact on
-  the Hexagon NPU. The local QAIRT 2.32.6 validator has confirmed the Adreno
-  GPU and Hexagon v73 DSP prerequisites and unit tests on this laptop.
+  the Hexagon NPU. QAIRT/QNN 2.32.6 has now generated and executed the FP16
+  context binary on this laptop's SC8380XP Hexagon HTP. A 64-case missing-data
+  accuracy gate passed with zero decision flips; basic profiling measured
+  0.078 ms accelerator execution and 3.475 ms QNN NetRun execution including
+  RPC/runner overhead. Power and resident-session performance remain open.
 - **QUAD:** detect, convert/quantize, profile, compare CPU/GPU/NPU, orchestrate,
   and generate the runnable integration. Hosted detection describes the hosted
   server unless a local-device profile is explicitly run; it is not proof of
@@ -165,7 +168,7 @@ device, power mode, warm-up, run count, and percentile methodology.
 
 | Official category | Points | Evidence required | Current status |
 |---|---:|---|---|
-| Technical Implementation | 40 | live multi-device loop, verified NPU artifact, measured latency/energy/resources, reliability | Live phone/UNO Q paths and fidelity-gated multi-target ONNX artifact implemented; local QNN conversion and native CPU/NPU latency, energy, memory, and utilization measurements still required |
+| Technical Implementation | 40 | live multi-device loop, verified NPU artifact, measured latency/energy/resources, reliability | Live phone/UNO Q paths plus local SC8380XP QNN generation, 64-case accuracy gate, and basic accelerator/NetRun latency are verified; power, memory/utilization, and resident-session CPU/NPU comparison remain |
 | Application Use Case and Innovation | 25 | meaningful problem, multi-device advantage, personal/physical intervention, premium UX | Strong architecture and premium dashboard; physical round trip must be recorded on the real board |
 | Deployment and Accessibility | 20 | clean-machine install, runnable Copilot+ PC app, simple setup/use, graceful fallback | Dev setup exists; native Windows packaging script is still a placeholder and is a release blocker |
 | Presentation and Documentation | 15 | five-minute causal story, readable code/docs, test evidence, honest limitations | Broad documentation and 50 passing backend tests; final measured demo evidence and concise judge script still required |

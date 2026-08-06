@@ -1,0 +1,4 @@
+accuracy/
+validation/
+qnn-profiling-data*.log
+*_candidate.bin
