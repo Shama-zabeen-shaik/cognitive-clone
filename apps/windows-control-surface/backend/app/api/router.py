@@ -15,6 +15,7 @@ from app.api import (
     simulation,
     system,
     training,
+    watch,
     ws,
 )
 
@@ -33,6 +34,7 @@ _modules = (
     simulation,
     ws,
     devices,
+    watch,
 )
 for module in _modules:
     api_router.include_router(module.router)
