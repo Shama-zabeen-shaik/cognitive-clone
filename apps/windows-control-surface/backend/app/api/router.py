@@ -11,6 +11,7 @@ from app.api import (
     inference,
     interventions,
     models,
+    rb3,
     signals,
     simulation,
     system,
@@ -35,6 +36,7 @@ _modules = (
     ws,
     devices,
     watch,
+    rb3,
 )
 for module in _modules:
     api_router.include_router(module.router)
