@@ -9,9 +9,9 @@
 
 NOW intentionally contains no recommendation card. It stays dedicated to continuously changing data.
 
-## TRIGGERS — event snapshots
+## EVENTS — event snapshots
 
-Each saved trigger is immutable relative to the live view and includes the event time, load and confidence at capture, ranked causes, all available sensor values, measured/derived status, quality, the action taken, feedback, and before/after physiological and contextual changes. Missing data remains visibly missing. Outcome language describes observed association rather than causation.
+Each saved event is immutable relative to the live view and includes the event time, load and confidence at capture, ranked causes, all available sensor values, measured/derived status, quality, the action taken, feedback, and before/after physiological and contextual changes. Missing data remains visibly missing. Outcome language describes observed association rather than causation.
 
 ## INSIGHTS — longer-term patterns
 

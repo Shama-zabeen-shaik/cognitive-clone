@@ -1,6 +1,6 @@
 # Seventh Sense Experience
 
-A separate, user-facing Seventh Sense application. It does not replace or modify `apps/windows-control-surface`. NOW shows continuous fused state, TRIGGERS preserves event-time evidence and outcomes, and INSIGHTS summarizes longer patterns.
+A separate, user-facing Seventh Sense application. It does not replace or modify `apps/windows-control-surface`. NOW shows continuous fused state, EVENTS preserves event-time evidence and outcomes, and INSIGHTS summarizes longer patterns.
 
 ## Run locally
 
@@ -26,6 +26,6 @@ npm run build
 
 ## Demo
 
-Use NOW for continuous data. Open TRIGGERS to inspect the saved load, causes, sensor snapshot, action and physiological changes for an event. Open Settings to edit the local user profile and default actions, or choose **Open demo & developer controls** for deterministic state changes.
+Use NOW for continuous data. Open EVENTS to inspect the saved load, causes, sensor snapshot, action and physiological changes for an event. Settings provides two directly selectable recovery modes—Quiet and Social & energizing—plus editable default actions.
 
 See [docs/demo-dashboard-flow.md](docs/demo-dashboard-flow.md) for the narrated flow and [docs/architecture.md](docs/architecture.md) for integration details.

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeDashboardEnvelope, rankContributors, scenarios, triggerSnapshots, withDeviceStatus } from "../app/state-model.ts";
+import { eventSnapshots, normalizeDashboardEnvelope, rankContributors, scenarios, withDeviceStatus } from "../app/state-model.ts";
 
 test("ranks the strongest, highest-quality contributors first", () => {
   const ranked = rankContributors(scenarios.high.contributors);
@@ -55,19 +55,19 @@ test("all deterministic stories retain all five ecosystem devices", () => {
   }
 });
 
-test("trigger snapshots preserve load, causes, and sensor data at event time", () => {
-  const trigger = triggerSnapshots[0];
-  assert.equal(trigger.load, 78);
-  assert.equal(trigger.causes.length, 3);
-  assert.ok(trigger.sensors.some(sensor => sensor.device === "arduino" && sensor.label === "Screen distance"));
-  assert.ok(trigger.sensors.some(sensor => sensor.device === "watch" && sensor.label === "Heart-rate vs baseline"));
+test("event snapshots preserve load, causes, and sensor data at event time", () => {
+  const event = eventSnapshots[0];
+  assert.equal(event.load, 78);
+  assert.equal(event.causes.length, 3);
+  assert.ok(event.sensors.some(sensor => sensor.device === "arduino" && sensor.label === "Screen distance"));
+  assert.ok(event.sensors.some(sensor => sensor.device === "watch" && sensor.label === "Heart-rate vs baseline"));
 });
 
 test("action outcomes quantify observed physiological change without inventing success", () => {
-  const helped = triggerSnapshots[0].actionOutcome;
+  const helped = eventSnapshots[0].actionOutcome;
   assert.equal((helped?.beforeLoad ?? 0) - (helped?.afterLoad ?? 0), 26);
   assert.ok((helped?.physiologicalChanges.length ?? 0) >= 3);
   assert.match(helped?.assessment ?? "", /association/i);
-  assert.equal(triggerSnapshots[2].actionOutcome, null);
-  assert.equal(triggerSnapshots[2].confidence, 48);
+  assert.equal(eventSnapshots[2].actionOutcome, null);
+  assert.equal(eventSnapshots[2].confidence, 48);
 });

@@ -7,20 +7,20 @@ import {
   normalizeDashboardEnvelope,
   rankContributors,
   scenarios,
-  triggerSnapshots,
+  eventSnapshots,
   withDeviceStatus,
   type CommandStatus,
   type Contributor,
   type Device,
   type DeviceId,
   type ExperienceState,
-  type TriggerSnapshot,
+  type EventSnapshot,
 } from "./state-model";
 
-type Tab = "now" | "triggers" | "insights";
+type Tab = "now" | "events" | "insights";
 type Sheet = "settings" | "reasoning" | "demo" | null;
 type PrivacySettings = { watch: boolean; rb3: boolean; arduino: boolean; phone: boolean; proactive: boolean };
-type UserProfile = { displayName: string; recoveryStyle: "Quiet" | "Movement" | "Music" | "Social"; defaultActions: Record<string, boolean> };
+type UserProfile = { displayName: string; recoveryStyle: "Quiet" | "Social & energizing"; defaultActions: Record<string, boolean> };
 
 const defaultProfile: UserProfile = {
   displayName: "Seventh Sense user",
@@ -146,7 +146,7 @@ export default function SeventhSenseDashboard() {
         </button>
         <nav aria-label="Primary navigation">
           <button className={tab === "now" ? "active" : ""} aria-current={tab === "now" ? "page" : undefined} onClick={() => setTab("now")}>Now</button>
-          <button className={tab === "triggers" ? "active" : ""} aria-current={tab === "triggers" ? "page" : undefined} onClick={() => setTab("triggers")}>Triggers</button>
+          <button className={tab === "events" ? "active" : ""} aria-current={tab === "events" ? "page" : undefined} onClick={() => setTab("events")}>Events</button>
           <button className={tab === "insights" ? "active" : ""} aria-current={tab === "insights" ? "page" : undefined} onClick={() => setTab("insights")}>Insights</button>
         </nav>
         <div className="top-actions">
@@ -170,7 +170,7 @@ export default function SeventhSenseDashboard() {
             onDevice={setDevice}
             onFeedback={setFeedback}
           />
-        ) : tab === "triggers" ? <TriggersView triggers={triggerSnapshots} onRepeat={startRecovery} /> : <InsightsView />}
+        ) : tab === "events" ? <EventsView events={eventSnapshots} onRepeat={startRecovery} /> : <InsightsView />}
       </div>
 
       {activeRecovery && <RecoveryMode state={state} seconds={secondsLeft} commands={commands} onCancel={() => setActiveRecovery(false)} onComplete={completeRecovery} />}
@@ -232,36 +232,36 @@ function StateAvatar({ score, state }: { score: number; state: ExperienceState["
   const label = expression === "concerned" ? "Snap looks concerned" : expression === "alert" ? "Snap is attentive" : expression === "relieved" ? "Snap looks relieved" : "Snap looks calm";
   return <div className={`state-avatar ${expression}`} role="img" aria-label={`${label} based on the current estimated load`}>
     <span className="avatar-antenna"><i /></span>
-    <span className="avatar-face"><i className="eye left"/><i className="eye right"/><i className="brow left"/><i className="brow right"/><i className="mouth"/></span>
+    <span className="avatar-face"><i className="eye left"/><i className="eye right"/><i className="brow left"/><i className="brow right"/><i className="cheek left"/><i className="cheek right"/><i className="mouth"/></span>
     <small>Snap</small>
   </div>;
 }
 
-function TriggersView({ triggers, onRepeat }: { triggers: TriggerSnapshot[]; onRepeat: () => void }) {
-  const [selectedId, setSelectedId] = useState(triggers[0].id);
-  const selected = triggers.find(trigger => trigger.id === selectedId) ?? triggers[0];
+function EventsView({ events, onRepeat }: { events: EventSnapshot[]; onRepeat: () => void }) {
+  const [selectedId, setSelectedId] = useState(events[0].id);
+  const selected = events.find(event => event.id === selectedId) ?? events[0];
   const outcome = selected.actionOutcome;
   const reduction = outcome ? outcome.beforeLoad - outcome.afterLoad : 0;
   return <div className="triggers-view">
-    <section className="triggers-intro">
-      <div><p className="eyebrow">Trigger snapshots</p><h1>What happened at the moment support was considered.</h1><p>Each snapshot preserves the estimated load, contributing evidence, and available sensor values at that time. It does not change as the live NOW view updates.</p></div>
-      <div className="trigger-count"><strong>{triggers.length}</strong><span>captured today</span></div>
+    <section className="triggers-intro events-intro">
+      <div><p className="eyebrow">Events</p><p>Each event preserves the estimated load, contributing evidence, and available sensor values at that time. It does not change as the live NOW view updates.</p></div>
+      <div className="trigger-count"><strong>{events.length}</strong><span>captured today</span></div>
     </section>
     <div className="trigger-layout">
-      <aside className="trigger-list" aria-label="Captured triggers">
-        {triggers.map(trigger => <button key={trigger.id} className={selected.id === trigger.id ? "active" : ""} onClick={() => setSelectedId(trigger.id)}>
-          <span>{trigger.occurredAt}</span><strong>{trigger.title}</strong><small>{trigger.state}</small><b>{trigger.load}</b>
+      <aside className="trigger-list" aria-label="Captured events">
+        {events.map(event => <button key={event.id} className={selected.id === event.id ? "active" : ""} onClick={() => setSelectedId(event.id)}>
+          <span>{event.occurredAt}</span><strong>{event.title}</strong><small>{event.state}</small><b>{event.load}</b>
         </button>)}
       </aside>
       <section className="trigger-detail" aria-live="polite">
-        <header className="trigger-detail-header"><div><p className="eyebrow">{selected.occurredAt}</p><h2>{selected.title}</h2><p>{selected.summary}</p></div><div className="snapshot-load"><strong>{selected.load}</strong><span>load at trigger</span><small>{selected.confidence}% confidence</small></div></header>
+        <header className="trigger-detail-header"><div><p className="eyebrow">{selected.occurredAt}</p><h2>{selected.title}</h2><p>{selected.summary}</p></div><div className="snapshot-load"><strong>{selected.load}</strong><span>load at event</span><small>{selected.confidence}% confidence</small></div></header>
 
-        <div className="trigger-section"><div className="trigger-section-title"><div><p className="eyebrow">Why it triggered</p><h3>Evidence present at that moment</h3></div><span>Top {selected.causes.length} factors</span></div><div className="cause-blocks">{selected.causes.map(cause => <article key={cause.id}><span>{sourceLabel(cause.devices)}</span><strong>{cause.value}</strong><h4>{cause.title}</h4><p>{cause.detail}</p><small>{cause.influence} influence · {cause.quality}% quality</small></article>)}</div></div>
+        <div className="trigger-section"><div className="trigger-section-title"><div><p className="eyebrow">Why this event was recorded</p><h3>Evidence present at that moment</h3></div><span>Top {selected.causes.length} factors</span></div><div className="cause-blocks">{selected.causes.map(cause => <article key={cause.id}><span>{sourceLabel(cause.devices)}</span><strong>{cause.value}</strong><h4>{cause.title}</h4><p>{cause.detail}</p><small>{cause.influence} influence · {cause.quality}% quality</small></article>)}</div></div>
 
         <div className="trigger-section"><div className="trigger-section-title"><div><p className="eyebrow">Captured sensor data</p><h3>The available snapshot</h3></div><span>{selected.sensors.length} signals</span></div><div className="sensor-snapshot">{selected.sensors.map(sensor => <div key={`${sensor.device}-${sensor.label}`}><span className="device-glyph">{deviceName(sensor.device).slice(0,1)}</span><span><strong>{sensor.label}</strong><small>{deviceName(sensor.device)} · {sensor.kind}</small></span><b>{sensor.value}</b><em className={sensor.quality === 0 ? "unavailable" : ""}>{sensor.quality === 0 ? "Unavailable" : `${sensor.quality}% quality`}</em></div>)}</div></div>
 
         <div className="trigger-section action-outcome"><div className="trigger-section-title"><div><p className="eyebrow">Action & observed change</p><h3>{outcome ? outcome.name : "No action was suggested"}</h3></div>{outcome && <span className="helpful-badge">{outcome.userFeedback}</span>}</div>
-          {outcome ? <><div className="outcome-summary"><div><small>Load at trigger</small><strong>{outcome.beforeLoad}</strong></div><Icon name="arrow"/><div><small>After observation</small><strong>{outcome.afterLoad}</strong></div><div className="reduction"><strong>−{reduction}</strong><span>estimated-load points</span></div></div><p className="causality-note">{outcome.assessment}</p><div className="physiology-grid">{outcome.physiologicalChanges.map(change => <article key={change.label}><span>{deviceName(change.device)}</span><h4>{change.label}</h4><div><small>{change.before}</small><Icon name="arrow" size={15}/><strong>{change.after}</strong></div><b>{change.change}</b></article>)}</div><ul className="contextual-changes">{outcome.contextualChanges.map(change => <li key={change}><Icon name="check" size={15}/>{change}</li>)}</ul><button className="secondary-button repeat-action" onClick={onRepeat}>Use this action again</button></> : <div className="empty-outcome"><p>Confidence was too low to support a proactive recommendation. The event remains available for review without filling in missing watch data.</p></div>}
+          {outcome ? <><div className="outcome-summary"><div><small>Load at event</small><strong>{outcome.beforeLoad}</strong></div><Icon name="arrow"/><div><small>After observation</small><strong>{outcome.afterLoad}</strong></div><div className="reduction"><strong>−{reduction}</strong><span>estimated-load points</span></div></div><p className="causality-note">{outcome.assessment}</p><div className="physiology-grid">{outcome.physiologicalChanges.map(change => <article key={change.label}><span>{deviceName(change.device)}</span><h4>{change.label}</h4><div><small>{change.before}</small><Icon name="arrow" size={15}/><strong>{change.after}</strong></div><b>{change.change}</b></article>)}</div><ul className="contextual-changes">{outcome.contextualChanges.map(change => <li key={change}><Icon name="check" size={15}/>{change}</li>)}</ul><button className="secondary-button repeat-action" onClick={onRepeat}>Use this action again</button></> : <div className="empty-outcome"><p>Confidence was too low to support a proactive recommendation. The event remains available for review without filling in missing watch data.</p></div>}
         </div>
       </section>
     </div>
@@ -321,11 +321,17 @@ function SettingsSheet({ paused, setPaused, privacy, setPrivacy, profile, setPro
     try { window.localStorage.setItem("seventh-sense-profile", JSON.stringify(draft)); } catch { /* Preferences remain available for this session. */ }
     setEditing(false);
   };
+  const selectRecoveryStyle = (recoveryStyle: UserProfile["recoveryStyle"]) => {
+    const next = { ...draft, recoveryStyle };
+    setDraft(next);
+    setProfile(next);
+    try { window.localStorage.setItem("seventh-sense-profile", JSON.stringify(next)); } catch { /* Preferences remain available for this session. */ }
+  };
   return <SheetShell title="Your controls" eyebrow="Profile, privacy & preferences" onClose={onClose}>
     <section className="profile-card">
       <div className="profile-heading"><span className="profile-avatar">{draft.displayName.slice(0,1).toUpperCase()}</span><div><p className="eyebrow">User profile</p><h3>{editing ? "Edit your defaults" : draft.displayName}</h3></div><button className="text-button" onClick={() => editing ? saveProfile() : setEditing(true)}>{editing ? "Save profile" : "Edit"}</button></div>
       <label><span>Display name</span><input value={draft.displayName} disabled={!editing} onChange={event => setDraft(current => ({...current,displayName:event.target.value}))}/></label>
-      <label><span>Preferred recovery style</span><select value={draft.recoveryStyle} disabled={!editing} onChange={event => setDraft(current => ({...current,recoveryStyle:event.target.value as UserProfile["recoveryStyle"]}))}>{["Quiet","Movement","Music","Social"].map(option => <option key={option}>{option}</option>)}</select></label>
+      <label><span>Preferred recovery mode · choose anytime</span><select value={draft.recoveryStyle} onChange={event => selectRecoveryStyle(event.target.value as UserProfile["recoveryStyle"])}>{["Quiet","Social & energizing"].map(option => <option key={option}>{option}</option>)}</select></label>
       <div className="profile-actions"><span>Default actions Seventh Sense may recommend</span>{actionRows.map(action => <button key={action.id} disabled={!editing} className={draft.defaultActions[action.id] ? "selected" : ""} aria-pressed={draft.defaultActions[action.id]} onClick={() => setDraft(current => ({...current,defaultActions:{...current.defaultActions,[action.id]:!current.defaultActions[action.id]}}))}><span><strong>{action.label}</strong><small>{action.hint}</small></span><Icon name={draft.defaultActions[action.id] ? "check" : "close"} size={16}/></button>)}</div>
       <p className="profile-note">You can change these choices at any time. Potentially intrusive actions still require confirmation.</p>
     </section>

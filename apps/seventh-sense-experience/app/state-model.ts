@@ -64,7 +64,7 @@ export interface ExperienceState {
   noImprovement?: boolean;
 }
 
-export interface TriggerSensorSnapshot {
+export interface EventSensorSnapshot {
   device: DeviceId;
   label: string;
   value: string;
@@ -72,7 +72,7 @@ export interface TriggerSensorSnapshot {
   quality: number;
 }
 
-export interface TriggerSnapshot {
+export interface EventSnapshot {
   id: string;
   occurredAt: string;
   title: string;
@@ -81,7 +81,7 @@ export interface TriggerSnapshot {
   confidence: number;
   summary: string;
   causes: Contributor[];
-  sensors: TriggerSensorSnapshot[];
+  sensors: EventSensorSnapshot[];
   actionOutcome: null | {
     name: string;
     duration: string;
@@ -221,9 +221,9 @@ export const scenarios: Record<string, ExperienceState> = {
   },
 };
 
-export const triggerSnapshots: TriggerSnapshot[] = [
+export const eventSnapshots: EventSnapshot[] = [
   {
-    id: "trigger-2026-08-07-1414",
+    id: "event-2026-08-07-1414",
     occurredAt: "Today · 2:14 PM",
     title: "High-load pattern detected",
     state: "High cognitive load",
@@ -257,7 +257,7 @@ export const triggerSnapshots: TriggerSnapshot[] = [
     },
   },
   {
-    id: "trigger-2026-08-07-1108",
+    id: "event-2026-08-07-1108",
     occurredAt: "Today · 11:08 AM",
     title: "Load began rising",
     state: "Load rising",
@@ -288,7 +288,7 @@ export const triggerSnapshots: TriggerSnapshot[] = [
     },
   },
   {
-    id: "trigger-2026-08-07-0902",
+    id: "event-2026-08-07-0902",
     occurredAt: "Today · 9:02 AM",
     title: "Incomplete context",
     state: "Insufficient information",

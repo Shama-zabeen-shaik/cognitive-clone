@@ -8,4 +8,4 @@ Quiet reset defaults to roughly four seconds inhale and six seconds exhale with 
 
 Feedback is intentionally brief. One response updates a preference signal but never triggers a claim that the model has fully learned the user.
 
-The Settings profile stores display name, preferred recovery style, and user-selected default actions locally in the browser. The user can edit these choices later. Selecting an action allows the recommendation policy to offer it; potentially intrusive execution still requires confirmation.
+The Settings profile stores display name, one of two directly selectable recovery modes (Quiet or Social & energizing), and user-selected default actions locally in the browser. The user can change the recovery mode without entering edit mode and can edit the broader action set later. Potentially intrusive execution still requires confirmation.
