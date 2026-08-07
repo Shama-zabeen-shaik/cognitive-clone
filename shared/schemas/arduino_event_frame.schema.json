@@ -19,7 +19,16 @@
     },
     "reading": {
       "type": "number",
-      "description": "Numeric reading or state value for the module (e.g. distance in cm, knob position, thermo reading)."
+      "description": "Numeric reading or state value for the module. Distance is emitted in millimetres and remains an uncalibrated proximity estimate until physical calibration passes."
+    },
+    "unit": {
+      "type": "string",
+      "description": "Unit carried by the source reading, such as mm, celsius, percent_rh, or unitless."
+    },
+    "calibration_state": {
+      "type": "string",
+      "enum": ["calibrated", "uncalibrated", "not_applicable"],
+      "description": "Whether this physical reading has passed a documented calibration procedure."
     }
   },
   "required": ["device_id", "timestamp", "module", "reading"],

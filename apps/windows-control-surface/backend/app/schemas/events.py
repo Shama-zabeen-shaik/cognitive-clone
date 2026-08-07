@@ -1,10 +1,9 @@
 """Live signal event schema — the normalized envelope flowing over
 POST /api/v1/signals/batch and WS /api/v1/live.
 
-This is deliberately a superset of shared/schemas/sensor_event.schema.json
-(device_id, timestamp, signal_type, value): it adds event_id, device_type,
-unit, quality, source_mode, and metadata, and is the shape produced once a
-raw per-device frame (see shared/schemas/*.json) has been normalized. See
+This is the normalized scalar projection of the semantic envelope in
+shared/schemas/sensor_event.schema.json. One semantic device frame may become
+several LiveSignalEvent rows for storage, windowing, and fusion. See
 docs/ml-workflow.md, "Dataset adapters and event normalization".
 """
 

@@ -1,27 +1,54 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://seventh-sense.local/schemas/sensor_event.schema.json",
   "title": "SensorEvent",
-  "description": "A generic derived sensor event from any connected device. Phase 1 skeleton — to be refined per device.",
+  "description": "Versioned semantic event shared by device adapters and the laptop orchestration layer. Payloads contain derived signals only.",
   "type": "object",
   "properties": {
-    "device_id": {
+    "schema_version": {
       "type": "string",
-      "description": "Stable identifier for the emitting device (e.g. 'watch-wrd6100', 'rb3-vision', 'arduino-unoq')."
+      "const": "1.0"
     },
     "timestamp": {
       "type": "string",
       "format": "date-time",
-      "description": "ISO 8601 UTC timestamp of the event."
+      "description": "ISO 8601 UTC event time."
     },
-    "signal_type": {
+    "source": {
       "type": "string",
-      "description": "Name of the derived signal (e.g. 'stillness_duration_s', 'ambient_lux')."
+      "enum": ["watch", "rb3", "arduino", "phone", "laptop"]
     },
-    "value": {
-      "type": "number",
-      "description": "Numeric value of the derived signal."
+    "event_type": {
+      "type": "string",
+      "enum": [
+        "watch_feature_frame",
+        "rb3_context_frame",
+        "arduino_workspace_frame",
+        "arduino_feedback_frame",
+        "phone_buddy_prompt_state",
+        "phone_breathing_state",
+        "intervention_command",
+        "cognitive_state_update"
+      ]
+    },
+    "payload": {
+      "type": "object",
+      "description": "Event-specific, privacy-safe derived values."
+    },
+    "source_mode": {
+      "type": "string",
+      "enum": ["live", "recorded", "simulated"]
+    },
+    "device_id": {
+      "type": "string"
+    },
+    "event_id": {
+      "type": "string"
+    },
+    "correlation_id": {
+      "type": ["string", "null"]
     }
   },
-  "required": ["device_id", "timestamp", "signal_type", "value"],
+  "required": ["schema_version", "timestamp", "source", "event_type", "payload"],
   "additionalProperties": false
 }

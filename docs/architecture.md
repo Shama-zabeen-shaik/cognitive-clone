@@ -1,70 +1,76 @@
 # Architecture
 
-> Phase 1 skeleton — section headers and a high-level diagram only. Detail
-> lands as each module is implemented.
+Seventh Sense is one local Cognitive Clone expressed through several device
+surfaces. Devices do not compete to be the "first trigger". Each contributes
+time-bounded evidence to one shared state, and confidence falls when a stream
+is missing, stale, low-quality, or has an immature personal baseline.
 
-## System Diagram (high level)
-
-```
- [Watch]        [RB3 Vision Kit]      [Phone Companion]     [Arduino UNO Q]
- WRD6100        environmental          check-ins,             pixels / buttons
- body/activity  context (lux,          notification-          knob / distance
- context         motion load)          pressure sim            thermo / buzzer
-                                                                (direct-LAN HTTP,
-                                                                 not serial)
-     |                |                     |                       ^
-     |  local feature |  local feature      | local feature         |
-     |  extraction    |  extraction         | extraction            | intervention
-     v                v                     v                       | dispatch
-     +--------------------+------------------+                      |
-                          |                                         |
-                          v                                         |
-            +-------------------------------+                      |
-            |  Snapdragon X Elite laptop    |----------------------->
-            |  (Windows control surface)    |
-            |  - local fusion / scoring      |
-            |  - local reasoning /           |
-            |    orchestration               |
-            |  - performance metrics         |
-            |  - privacy dashboard           |
-            +-------------------------------+
+```text
+Galaxy Watch 7   RB3 Gen 2       Galaxy phone       Arduino UNO Q
+body/activity    posture/presence digital context   room/workspace
+derived signals derived scalars  consent surface    sensors + ambience
+       \              |               |               /
+        +-------------+---------------+--------------+
+                              |
+                    local REST/WebSocket transport
+                              |
+                Snapdragon X Elite Windows laptop
+                normalize -> window -> score -> fuse
+                -> confidence -> explain -> recommend
+                              |
+                   user-consented orchestration
+                              |
+                  watch + phone + Arduino response
 ```
 
-## Layers
+## Runtime contract
 
-### 1. Sensing (per device)
-TBD — see [`device-integration.md`](device-integration.md) for the per-device
-signal list and transport.
+1. **Sense locally.** Each device reduces its hardware input to bounded,
+   non-identifying features. RB3 discards raw frames after derivation.
+2. **Normalize without hiding provenance.** Hardware-facing fields remain
+   auditable. The backend mirrors Arduino millimetres, centidegrees, humidity,
+   and knob intensity into the canonical model feature schema.
+3. **Fuse with freshness.** Four external modalities are expected: watch,
+   RB3, phone, and Arduino. Connection alone is not evidence; a modality counts
+   only while its derived samples are fresh.
+4. **Expose uncertainty.** Contextual confidence combines modality coverage,
+   signal quality, cross-modal support, baseline maturity, and capped research-
+   model support. A single device cannot yield 100% confidence.
+5. **Recommend before interrupting.** Automatic support requires both enough
+   confidence and at least two independent attention sources. The user can
+   always deliberately start or stop a support moment.
+6. **Coordinate surfaces.** One support request can dispatch a meeting-safe
+   phone prompt, watch haptics, and Arduino ambient pixels. Each result is
+   reported independently, so partial availability is never presented as a
+   complete success.
 
-### 2. Local feature extraction (per device)
-TBD — each device reduces raw sensor data to derived, non-identifying feature
-frames before anything leaves the device. See
-[`shared/schemas/`](../shared/schemas/) for the frame contracts.
+## Truth and safety boundaries
 
-### 3. Transport / hub
-TBD for phone/watch/RB3 — see [`shared/protocol/websocket-events.md`](../shared/protocol/websocket-events.md).
-Arduino UNO Q is **verified**, and is not the serial design
-[`shared/protocol/serial-commands.md`](../shared/protocol/serial-commands.md) originally sketched:
-RouterBridge internally (MCU↔board Python), then direct-LAN HTTP from board Python into the
-existing backend's `POST /api/v1/signals/batch` (board→Windows only so far — see
-[`device-integration.md`](device-integration.md) and `feedback/issue-log.md` CC-029/CC-030).
+- Wrist skin temperature is not core body temperature.
+- Room temperature and humidity come from the Arduino Thermo module.
+- Cognitive load, focus stability, fatigue, and support readiness are
+  probabilistic wellness/research signals, not medical findings.
+- Five-day benchmark rows are labeled `research`; live personal rows are
+  labeled `live`; missing future rows are labeled `pending`.
+- Runtime processing is local in the current architecture. Public benchmark
+  acquisition and model training are separate development activities.
 
-### 4. PC-side fusion / scoring
-TBD — see [`models/scoring-engine/`](../models/scoring-engine/) and
-[`model-card.md`](model-card.md).
+## Implemented transports
 
-### 5. Intervention dispatch
-TBD — scored state feeds back out to phone (notification/display), watch
-(haptic, if supported), and Arduino UNO Q (ambient pixels, buzzer, etc.).
+| Surface | Inbound evidence | Outbound support |
+|---|---|---|
+| Galaxy Watch 7 | Direct backend WebSocket | Haptic/display command with acknowledgement |
+| RB3 Gen 2 | Direct Wi-Fi WebSocket; USB ADB remains the recovery path | Pause, resume, recalibrate commands |
+| Galaxy phone | Direct backend WebSocket | Nudge/breath/cancel command |
+| Arduino UNO Q | Board Python to backend HTTP | LAN command endpoint to RouterBridge pixels/buzzer |
 
-## Open questions
-
-- TBD — verify against device SDK for exact transport bindings per device.
-- TBD — finalize fusion model architecture (see `models/scoring-engine/model_card.md`).
+The Arduino outbound endpoint is implemented in source but must be deployed to
+the physical App Lab project before it can be called on a board running the
+older image. See its app README for the verification state.
 
 ## Related docs
 
-- [`edge-first-architecture.md`](edge-first-architecture.md)
+- [`dashboard.md`](dashboard.md)
+- [`privacy-and-limitations.md`](privacy-and-limitations.md)
 - [`device-integration.md`](device-integration.md)
-- [`device-fallback-plan.md`](device-fallback-plan.md)
-- [`demo-mode-vs-live-mode.md`](demo-mode-vs-live-mode.md)
+- [`rb3-real-device-validation.md`](rb3-real-device-validation.md)

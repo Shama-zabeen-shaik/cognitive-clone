@@ -5,9 +5,10 @@ motion/environment load, and coarse posture-proxy signals — non-identifying,
 privacy-safe features only. No face recognition. No raw video storage or
 transmission by default (or ever, in this implementation).
 
-**Status:** Mock path fully operational. Real hardware: not started (no
-verified camera device path, vision-pipeline SDK, or NPU binding exists —
-see `docs/hardware-notes.md`).
+**Status:** Mock and physical USB ADB paths are operational. On the RB3 Gen 2,
+camera 0, scalar brightness/motion derivation, on-device frame discard, and
+HRNetPose inference through the QNN HTP delegate are verified. Physical lux
+and calibrated posture scoring are not claimed.
 
 ## Privacy architecture
 
@@ -52,7 +53,7 @@ cd apps\windows-control-surface\backend
 ## Architecture
 
 ```
-MockRb3Stream / RealRb3AdapterStub
+MockRb3Stream / AdbRb3LiveAdapter
     ↓ FramePipeline.process()  [CAPTURE → DERIVE → DISCARD]
     ↓ Rb3Transport (mock / direct_backend / stub)
     ↓ WS /api/v1/devices/rb3/ws
@@ -75,7 +76,8 @@ src/
   transport.py               — Rb3Transport abstraction + implementations
   mock_rb3_stream.py         — deterministic mock scenarios
   command_handler.py        — control-command lifecycle (pause/resume/recalibrate)
-  real_rb3_adapter_stub.py — honest stub for unverified real hardware
+  real_rb3_adapter.py       — physical USB ADB scalar-only bridge
+  real_rb3_adapter_stub.py  — fallback stub for unconfigured hardware
   metrics.py                 — latency and performance metrics
   exporter.py                 — redacted diagnostics export
   cli.py                       — CLI entry point
@@ -107,10 +109,25 @@ cd apps\windows-control-surface\backend
 
 ## Real hardware
 
-Real RB3 Gen 2 Vision Kit access is not configured until verified tooling
-is available. See `docs/hardware-notes.md`.
+Connect the RB3 Gen 2 to the Windows host over USB ADB, start the backend, and
+run the live wrapper. It auto-selects the device when exactly one authorized
+ADB target is attached:
 
-Run `.\scripts\check-rb3-readiness.ps1` for the current readiness report.
+```powershell
+.\scripts\check-rb3-readiness.ps1 -AdbSerial eb38449
+.\scripts\run-rb3-live.ps1 -Serial eb38449
+```
+
+The wrapper deploys the device agent and ignored runtime model assets, then
+starts the scalar-only host bridge. Qualcomm HRNetPose assets must exist under
+`apps/rb3-vision-context/.runtime/`; see `docs/hardware-notes.md` for the
+manifest-pinned files and checksums. Use `-NoPose` for camera-only context.
+
+The older read-only SSH probe remains available for a network-connected target:
+
+```powershell
+.\scripts\check-rb3-readiness.ps1 -DeviceHost <RB3-IP> -InteractiveSsh
+```
 
 ## Privacy
 

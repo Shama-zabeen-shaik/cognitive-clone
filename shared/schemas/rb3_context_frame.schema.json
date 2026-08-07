@@ -16,6 +16,12 @@
       "type": "number",
       "description": "Estimated ambient lighting level in lux."
     },
+    "ambient_brightness": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Uncalibrated camera-luma brightness index; not physical lux."
+    },
     "motion_load": {
       "type": "number",
       "description": "Derived, unitless environmental motion/activity load estimate."

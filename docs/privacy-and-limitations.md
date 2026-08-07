@@ -33,6 +33,16 @@ response and on the Live State dashboard page.
   trained on SWELL-KW or the committed synthetic sample reflects that
   dataset's population, devices, and task set, not necessarily yours.
 
+## Temperature and environment terminology
+
+- Galaxy Watch 7 temperature is presented as **wrist skin temperature** or a
+  personal wrist-temperature trend. It is not relabeled as core body
+  temperature and is not used to claim fever or illness.
+- Arduino Thermo temperature and relative humidity describe the **room or
+  workspace environment**, not the person.
+- Environmental comfort bands are product-context references, not clinical
+  thresholds.
+
 ## Careful language in the dashboard
 
 The dashboard (`app/services/explanation_language.py`) always phrases
@@ -82,13 +92,17 @@ Run from `apps/windows-control-surface/backend/` with the backend virtual
 environment active. This removes the local SQLite database and all model
 artifacts (`models/scoring-engine/artifacts/`, `models/scoring-engine/reports/`).
 
-## Known model limitations (current synthetic sample)
+## Known model limitations
 
-Trained against `data/sample/demo_cognitive_state.csv`, the `overload_binary`
-and `focus_decline_binary` targets show modest-but-real predictive signal
-above their base rates; `fatigue_binary` is the weakest of the three — its
-synthetic fatigue trajectory is subtle by design (to avoid the unrealistic
-perfect separation the build spec explicitly prohibits), so PR-AUC for that
-target is close to its base rate. This is a property of the demonstration
-data, not a claim about fatigue being undetectable in general — see the
-Model Registry page for the exact metrics of whichever model is active.
+The current active research models are not production KPI evidence. In the
+latest SWELL-KW evaluation, overload discrimination was meaningful by PR-AUC,
+but the selected operating threshold produced poor balanced accuracy and a
+high false-positive rate. Focus-decline recall was low, and the fatigue model
+did not demonstrate useful recall at its selected threshold. Exact immutable
+run metrics belong in the Model Registry.
+
+Models are therefore only one capped component of contextual confidence.
+Fresh device coverage, signal quality, cross-modal agreement, and personal-
+baseline maturity govern whether the system may recommend support. The
+dashboard calls fatigue a research signal and does not claim a validated
+fatigue detector.

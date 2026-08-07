@@ -203,11 +203,11 @@ class FeatureExtractor:
         restlessness_vals = self._restlessness_medium.values(self.config.min_quality)
 
         if lux_vals:
-            features.ambient_lux = sum(lux_vals) / len(lux_vals)
+            features.ambient_lux = math.fsum(lux_vals) / len(lux_vals)
         if motion_vals:
-            features.motion_load = sum(motion_vals) / len(motion_vals)
+            features.motion_load = math.fsum(motion_vals) / len(motion_vals)
         if presence_vals:
-            features.person_present_ratio = sum(presence_vals) / len(presence_vals)
+            features.person_present_ratio = math.fsum(presence_vals) / len(presence_vals)
             features.presence_detected = features.person_present_ratio > 0.5
             features.away_from_desk_ratio = max(
                 0.0, 1.0 - features.person_present_ratio
@@ -217,15 +217,15 @@ class FeatureExtractor:
             features.away_from_desk_ratio = max(0.0, 1.0 - features.person_present_ratio)
 
         if slouch_vals:
-            features.slouch_score_mean = sum(slouch_vals) / len(slouch_vals)
+            features.slouch_score_mean = math.fsum(slouch_vals) / len(slouch_vals)
             if len(slouch_vals) >= 2:
                 mean = features.slouch_score_mean
                 variance = sum((v - mean) ** 2 for v in slouch_vals) / len(slouch_vals)
                 features.posture_variability = min(1.0, math.sqrt(variance))
         if head_forward_vals:
-            features.head_forward_score_mean = sum(head_forward_vals) / len(head_forward_vals)
+            features.head_forward_score_mean = math.fsum(head_forward_vals) / len(head_forward_vals)
         if restlessness_vals:
-            features.restlessness_score = sum(restlessness_vals) / len(restlessness_vals)
+            features.restlessness_score = math.fsum(restlessness_vals) / len(restlessness_vals)
 
         # --- Data quality ---
         coverage = self._motion_medium.coverage(self.config.expected_sample_interval_seconds)

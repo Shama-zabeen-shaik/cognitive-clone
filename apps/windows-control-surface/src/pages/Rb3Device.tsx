@@ -1,31 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { useLiveSocket } from "../hooks/useWebSocket";
 import { rb3Service } from "../services/rb3";
+import type { Rb3DeviceState } from "../services/rb3";
 import type {
   DeviceCommandAckEvent,
   DeviceStateEvent,
   SignalHistoryPoint,
   WsEnvelope,
 } from "../types/api";
-
-// ---------------------------------------------------------------------------
-// Local types (RB3-specific)
-// ---------------------------------------------------------------------------
-
-interface Rb3DeviceState {
-  connected: boolean;
-  device_id: string | null;
-  session_id: string | null;
-  transport_mode: string | null;
-  capabilities: Array<{ name: string; state: string; notes?: string }>;
-  last_heartbeat: string | null;
-  last_feature_at: string | null;
-  last_sequence_number: number | null;
-  queue_size_reported: number | null;
-  capture_paused: boolean;
-  baseline_maturity: number | null;
-  source_mode: string;
-}
 
 interface TrackedCommand {
   command_id: string;
@@ -120,7 +102,7 @@ export function Rb3Device() {
     }
   };
 
-  const dispatch = (label: string, controlType: string, extra?: object) =>
+  const dispatch = (label: string, controlType: string, extra?: Record<string, unknown>) =>
     runAction(label, async () => {
       const res = await rb3Service.dispatchCommand(controlType, extra);
       setCommands((prev) =>
@@ -209,9 +191,9 @@ export function Rb3Device() {
           </div>
           {!state?.connected && (
             <p className="hint">
-              No RB3 device is connected. Run the mock stream to connect a simulated device:
+              No RB3 device is connected. Run either the physical USB ADB adapter or the mock stream:
               <br />
-              <code>python -m apps.rb3-vision-context.src.cli run --scenario stable_desk_work</code>
+              <code>.\scripts\run-rb3-live.ps1</code>
             </p>
           )}
         </div>
@@ -348,7 +330,7 @@ export function Rb3Device() {
                     <tr key={`${p.timestamp}-${p.signal_type}-${p.value}`}>
                       <td>{p.signal_type}</td>
                       <td>{p.value.toFixed(3)}</td>
-                      <td>{(p as any).quality?.toFixed(2) ?? "—"}</td>
+                      <td>{p.quality?.toFixed(2) ?? "—"}</td>
                       <td>{p.source_mode}</td>
                       <td>{new Date(p.timestamp).toLocaleTimeString()}</td>
                     </tr>
@@ -363,10 +345,10 @@ export function Rb3Device() {
       <div className="panel">
         <div className="panel-title">Limitations</div>
         <ul style={{ fontSize: "0.85em", color: "#6b7280", paddingLeft: "1.2em" }}>
-          <li>No real RB3 Gen 2 Vision Kit hardware is connected. All data is simulated unless transport_mode = direct_backend with verified tooling.</li>
-          <li>No camera device path, QIM/QNN SDK invocation, or NPU execution has been verified against this repository.</li>
+          <li>USB ADB live transport is verified on RB3 Gen 2 running Qualcomm Linux 1.8; direct Wi-Fi and a persistent background service are not configured.</li>
+          <li>Camera 0, on-device luma/motion derivation, and HRNetPose inference through the QNN HTP delegate are verified.</li>
           <li>No face recognition, no raw video/image storage or transmission, no biometric identification.</li>
-          <li>Posture-proxy scores (slouch, head-forward) are coarse derived signals, not verified pose-estimation output.</li>
+          <li>Physical lux and calibrated posture-proxy scores are unavailable; brightness is explicitly reported as an uncalibrated 0-1 index.</li>
           <li>No diagnosis, no medical claims. These are early-warning environmental/wellness estimates based on recent patterns.</li>
           <li>Baseline maturity must reach sufficient sample count before relative-to-baseline features are emitted.</li>
         </ul>

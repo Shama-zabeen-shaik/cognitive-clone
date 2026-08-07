@@ -1,0 +1,917 @@
+=== WRD6100 IDENTITY ===
+[ro.boot.avb_version]: [1.3]
+[ro.boot.baseband]: [msm]
+[ro.boot.boot_devices]: [soc/8804000.sdhci]
+[ro.boot.bootdevice]: [8804000.sdhci]
+[ro.boot.bootreason]: [reboot]
+[ro.boot.ddr_size]: [4096MB]
+[ro.boot.dtb_idx]: [1]
+[ro.boot.dtbo_idx]: [24]
+[ro.boot.dynamic_partitions]: [true]
+[ro.boot.flash.locked]: [0]
+[ro.boot.force_normal_boot]: [0]
+[ro.boot.fstab_suffix]: [emmc]
+[ro.boot.hardware]: [qcom]
+[ro.boot.hardware.cpu.pagesize]: [4096]
+[ro.boot.keymaster]: [1]
+[ro.boot.memcg]: [1]
+[ro.boot.product.vendor.sku]: [vienna64]
+[ro.boot.serialno]: [2cd8f491]
+[ro.boot.slot_suffix]: [_a]
+[ro.boot.usbcontroller]: [a600000.dwc3]
+[ro.boot.vbmeta.avb_version]: [1.3]
+[ro.boot.vbmeta.boot.digest]: [cc54b1c04f590c347a5667fc49557c642100b5714c46d68e7e630a6a796a215d]
+[ro.boot.vbmeta.boot.hash_alg]: [sha256]
+[ro.boot.vbmeta.device]: [PARTUUID=0a0edf70-d91a-9045-665e-b44e55a4854f]
+[ro.boot.vbmeta.device_state]: [unlocked]
+[ro.boot.vbmeta.digest]: [0ed1320eca5eb61ea5edd67f43e7963ce2f16afe96f060861ab58b207d90ecc9]
+[ro.boot.vbmeta.dtbo.digest]: [0414fb616f9817d7e5ffd73514fcc12049a08d8c5786044cc0ee2891224f1914]
+[ro.boot.vbmeta.dtbo.hash_alg]: [sha256]
+[ro.boot.vbmeta.hash_alg]: [sha256]
+[ro.boot.vbmeta.init_boot.digest]: [6e0f88a9f4d2ad77fca626754285b6fff1dbcfa01b626ced0ee253f1719b0c82]
+[ro.boot.vbmeta.init_boot.hash_alg]: [sha256]
+[ro.boot.vbmeta.public_key_digest]: [7728e30f50bfa5cea165f473175a08803f6a8346642b5aa10913e9d9e6defef6]
+[ro.boot.vbmeta.size]: [12544]
+[ro.boot.vbmeta.vendor_boot.digest]: [0ddc96e88da88bec79c59a042bc3e0da49c35c6222abb46d632d764b4e5f0d4c]
+[ro.boot.vbmeta.vendor_boot.hash_alg]: [sha256]
+[ro.boot.vendor.qspa.modem]: [enabled]
+[ro.boot.vendor.qspa.nav]: [enabled]
+[ro.boot.verifiedbootstate]: [orange]
+[ro.boot.veritymode]: [enforcing]
+[ro.boot.veritymode.managed]: [yes]
+[ro.bootimage.build.date]: [Fri Jun 26 12:33:55 UTC 2026]
+[ro.bootimage.build.date.utc]: [1782477235]
+[ro.bootimage.build.fingerprint]: [qti/vienna64/vienna64:16/BQ2A.260507.002-BP2A.250705.008/eng.lnxbui:userdebug/test-keys]
+[ro.bootimage.build.id]: [BQ2A.260507.002-BP2A.250705.008]
+[ro.bootimage.build.tags]: [test-keys]
+[ro.bootimage.build.type]: [userdebug]
+[ro.bootimage.build.version.incremental]: [eng.lnxbui]
+[ro.bootimage.build.version.release]: [16]
+[ro.bootimage.build.version.release_or_codename]: [16]
+[ro.bootimage.build.version.sdk]: [36]
+[ro.bootimage.build.version.sdk_full]: [36.0]
+[ro.bootloader]: [unknown]
+[ro.bootmode]: [unknown]
+[ro.build.version.all_codenames]: [REL]
+[ro.build.version.base_os]: []
+[ro.build.version.codename]: [REL]
+[ro.build.version.incremental]: [eng.lnxbui]
+[ro.build.version.known_codenames]: [Base,Base11,Cupcake,Donut,Eclair,Eclair01,EclairMr1,Froyo,Gingerbread,GingerbreadMr1,Honeycomb,HoneycombMr1,HoneycombMr2,IceCreamSandwich,IceCreamSandwichMr1,JellyBean,JellyBeanMr1,JellyBeanMr2,Kitkat,KitkatWatch,Lollipop,LollipopMr1,M,N,NMr1,O,OMr1,P,Q,R,S,Sv2,Tiramisu,UpsideDownCake,VanillaIceCream,Baklava]
+[ro.build.version.min_supported_target_sdk]: [28]
+[ro.build.version.preview_sdk]: [0]
+[ro.build.version.preview_sdk_fingerprint]: [REL]
+[ro.build.version.release]: [16]
+[ro.build.version.release_or_codename]: [16]
+[ro.build.version.release_or_preview_display]: [16]
+[ro.build.version.sdk]: [36]
+[ro.build.version.sdk_full]: [36.0]
+[ro.build.version.security_patch]: [2026-05-05]
+[ro.debuggable]: [1]
+[ro.hardware]: [qcom]
+[ro.hardware.egl]: [adreno]
+[ro.hardware.keystore_desede]: [true]
+[ro.hardware.nfc]: [ST_NFC]
+[ro.hardware.vulkan]: [adreno]
+[ro.product.ab_ota_partitions]: [product,pvmfw,system,system_ext,vbmeta_system]
+[ro.product.board]: [vienna]
+[ro.product.bootimage.brand]: [qti]
+[ro.product.bootimage.device]: [vienna64]
+[ro.product.bootimage.manufacturer]: [QUALCOMM]
+[ro.product.bootimage.model]: [vienna for arm64]
+[ro.product.bootimage.name]: [vienna64]
+[ro.product.brand]: [qti]
+[ro.product.build.date]: [Thu Jun 25 08:43:47 UTC 2026]
+[ro.product.build.date.utc]: [1782377027]
+[ro.product.build.fingerprint]: [qti/qssi_wear/qssi_wear:16/BQ2A.260507.002-BP2A.250705.008/eng.lnxbui:userdebug/test-keys]
+[ro.product.build.id]: [BQ2A.260507.002-BP2A.250705.008]
+[ro.product.build.no_bionic_page_size_macro]: [true]
+[ro.product.build.tags]: [test-keys]
+[ro.product.build.type]: [userdebug]
+[ro.product.build.version.incremental]: [eng.lnxbui]
+[ro.product.build.version.release]: [16]
+[ro.product.build.version.release_or_codename]: [16]
+[ro.product.build.version.sdk]: [36]
+[ro.product.build.version.sdk_full]: [36.0]
+[ro.product.cpu.abi]: [arm64-v8a]
+[ro.product.cpu.abilist]: [arm64-v8a]
+[ro.product.cpu.abilist32]: []
+[ro.product.cpu.abilist64]: [arm64-v8a]
+[ro.product.cpu.pagesize.max]: [16384]
+[ro.product.device]: [vienna64]
+[ro.product.first_api_level]: [36]
+[ro.product.locale]: [en-US]
+[ro.product.manufacturer]: [QUALCOMM]
+[ro.product.model]: [vienna for arm64]
+[ro.product.name]: [vienna64]
+[ro.product.odm.brand]: [qti]
+[ro.product.odm.device]: [vienna64]
+[ro.product.odm.manufacturer]: [QUALCOMM]
+[ro.product.odm.model]: [vienna for arm64]
+[ro.product.odm.name]: [vienna64]
+[ro.product.product.brand]: [qti]
+[ro.product.product.device]: [qssi_wear]
+[ro.product.product.manufacturer]: [QUALCOMM]
+[ro.product.product.model]: [qssi system image for arm64]
+[ro.product.product.name]: [qssi_wear]
+[ro.product.system.brand]: [qti]
+[ro.product.system.device]: [qssi_wear]
+[ro.product.system.manufacturer]: [QUALCOMM]
+[ro.product.system.model]: [qssi system image for arm64]
+[ro.product.system.name]: [qssi_wear]
+[ro.product.system_dlkm.brand]: [qti]
+[ro.product.system_dlkm.device]: [vienna64]
+[ro.product.system_dlkm.manufacturer]: [QUALCOMM]
+[ro.product.system_dlkm.model]: [vienna for arm64]
+[ro.product.system_dlkm.name]: [vienna64]
+[ro.product.system_ext.brand]: [qti]
+[ro.product.system_ext.device]: [qssi_wear]
+[ro.product.system_ext.manufacturer]: [QUALCOMM]
+[ro.product.system_ext.model]: [qssi system image for arm64]
+[ro.product.system_ext.name]: [qssi_wear]
+[ro.product.vendor.brand]: [qti]
+[ro.product.vendor.device]: [vienna64]
+[ro.product.vendor.manufacturer]: [QUALCOMM]
+[ro.product.vendor.model]: [vienna for arm64]
+[ro.product.vendor.name]: [vienna64]
+[ro.product.vendor_dlkm.brand]: [qti]
+[ro.product.vendor_dlkm.device]: [vienna64]
+[ro.product.vendor_dlkm.manufacturer]: [QUALCOMM]
+[ro.product.vendor_dlkm.model]: [vienna for arm64]
+[ro.product.vendor_dlkm.name]: [vienna64]
+[ro.soc.manufacturer]: [QTI]
+[ro.soc.model]: [vienna]
+
+=== ANDROID FEATURES ===
+feature:reqGlEsVersion=0x30002
+feature:android.hardware.audio.low_latency
+feature:android.hardware.audio.output
+feature:android.hardware.audio.pro
+feature:android.hardware.bluetooth
+feature:android.hardware.bluetooth_le
+feature:android.hardware.bluetooth_le.channel_sounding
+feature:android.hardware.camera
+feature:android.hardware.camera.any
+feature:android.hardware.camera.autofocus
+feature:android.hardware.camera.capability.manual_post_processing
+feature:android.hardware.camera.capability.manual_sensor
+feature:android.hardware.camera.capability.raw
+feature:android.hardware.camera.front
+feature:android.hardware.camera.level.full
+feature:android.hardware.context_hub
+feature:android.hardware.faketouch
+feature:android.hardware.hardware_keystore=400
+feature:android.hardware.identity_credential=202301
+feature:android.hardware.keystore.app_attest_key
+feature:android.hardware.location
+feature:android.hardware.location.gps
+feature:android.hardware.location.network
+feature:android.hardware.microphone
+feature:android.hardware.nfc
+feature:android.hardware.nfc.any
+feature:android.hardware.nfc.ese
+feature:android.hardware.nfc.hce
+feature:android.hardware.nfc.hcef
+feature:android.hardware.nfc.uicc
+feature:android.hardware.opengles.aep
+feature:android.hardware.ram.low
+feature:android.hardware.screen.portrait
+feature:android.hardware.se.omapi.ese
+feature:android.hardware.se.omapi.uicc
+feature:android.hardware.security.model.compatible
+feature:android.hardware.sensor.accelerometer
+feature:android.hardware.sensor.ambient_temperature
+feature:android.hardware.sensor.barometer
+feature:android.hardware.sensor.compass
+feature:android.hardware.sensor.dynamic.head_tracker
+feature:android.hardware.sensor.gyroscope
+feature:android.hardware.sensor.light
+feature:android.hardware.sensor.stepcounter
+feature:android.hardware.sensor.stepdetector
+feature:android.hardware.telephony
+feature:android.hardware.telephony.calling
+feature:android.hardware.telephony.data
+feature:android.hardware.telephony.euicc
+feature:android.hardware.telephony.euicc.mep
+feature:android.hardware.telephony.gsm
+feature:android.hardware.telephony.ims
+feature:android.hardware.telephony.messaging
+feature:android.hardware.telephony.radio.access
+feature:android.hardware.telephony.satellite
+feature:android.hardware.telephony.subscription
+feature:android.hardware.touchscreen
+feature:android.hardware.touchscreen.multitouch
+feature:android.hardware.touchscreen.multitouch.distinct
+feature:android.hardware.touchscreen.multitouch.jazzhand
+feature:android.hardware.usb.accessory
+feature:android.hardware.usb.host
+feature:android.hardware.uwb
+feature:android.hardware.vulkan.compute
+feature:android.hardware.vulkan.level=1
+feature:android.hardware.vulkan.version=4206592
+feature:android.hardware.wifi
+feature:android.hardware.wifi.aware
+feature:android.hardware.wifi.direct
+feature:android.hardware.wifi.passpoint
+feature:android.software.app_enumeration
+feature:android.software.cant_save_state
+feature:android.software.cts
+feature:android.software.device_admin
+feature:android.software.device_id_attestation
+feature:android.software.device_lock
+feature:android.software.erofs
+feature:android.software.file_based_encryption
+feature:android.software.home_screen
+feature:android.software.incremental_delivery=2
+feature:android.software.input_methods
+feature:android.software.ipsec_tunnel_migration
+feature:android.software.ipsec_tunnels
+feature:android.software.live_wallpaper
+feature:android.software.managed_users
+feature:android.software.midi
+feature:android.software.opengles.deqp.level=132711169
+feature:android.software.securely_removes_users
+feature:android.software.sip
+feature:android.software.sip.voip
+feature:android.software.telecom
+feature:android.software.verified_boot
+feature:android.software.vulkan.deqp.level=132711169
+feature:android.software.webview
+feature:com.android.se
+feature:com.google.android.mainline.patchlevel.2
+feature:com.nxp.mifare
+feature:qti.software.deepsleep
+feature:qti.software.hibernate
+
+=== SENSOR SERVICE ===
+Captured at: 08:45:54.569
+Sensor Device:
+Total 43 h/w sensors, 43 running 0 disabled clients:
+0x0000000b) active-count = 1; sampling_period(ms) = {200.0}, selected = 200.00 ms; batching_period(ms) = {2000.0}, selected = 2000.00 ms
+0x000000b5) active-count = 1; sampling_period(ms) = {200.0}, selected = 200.00 ms; batching_period(ms) = {0.0}, selected = 0.00 ms
+0x000000bf) active-count = 1; sampling_period(ms) = {200.0}, selected = 200.00 ms; batching_period(ms) = {0.0}, selected = 0.00 ms
+0x00000106) active-count = 1; sampling_period(ms) = {200.0}, selected = 200.00 ms; batching_period(ms) = {0.0}, selected = 0.00 ms
+0x01000001) active-count = 1; sampling_period(ms) = {1.0}, selected = 1.00 ms; batching_period(ms) = {0.0}, selected = 0.00 ms
+Sensor List:
+0x0000000b) lsm6dsv Accelerometer Non-wakeup | STMicro         | ver: 28164 | type: android.sensor.accelerometer(1) | perm: n/a | flags: 0x00000000
+	continuous | minRate=1.00Hz | maxRate=239.98Hz | FIFO (max,reserved) = (10000, 2000) events | non-wakeUp | 
+0x0000000c) lsm6dsv Accelerometer Wakeup | STMicro         | ver: 28164 | type: android.sensor.accelerometer(1) | perm: n/a | flags: 0x00000001
+	continuous | minRate=1.00Hz | maxRate=239.98Hz | FIFO (max,reserved) = (10000, 2000) events | wakeUp | 
+0x00000015) ak0991x Magnetometer Non-wakeup | akm             | ver: 146996 | type: android.sensor.magnetic_field(2) | perm: n/a | flags: 0x00000000
+	continuous | minRate=1.00Hz | maxRate=100.00Hz | FIFO (max,reserved) = (10000, 600) events | non-wakeUp | 
+0x00000016) ak0991x Magnetometer Wakeup | akm             | ver: 146996 | type: android.sensor.magnetic_field(2) | perm: n/a | flags: 0x00000001
+	continuous | minRate=1.00Hz | maxRate=100.00Hz | FIFO (max,reserved) = (10000, 600) events | wakeUp | 
+0x00000029) lsm6dsv Gyroscope Non-wakeup | STMicro         | ver: 28164 | type: android.sensor.gyroscope(4) | perm: n/a | flags: 0x00000040
+	continuous | minRate=1.00Hz | maxRate=239.98Hz | FIFO (max,reserved) = (10000, 0) events | non-wakeUp | has-additional-info, 
+0x0000002a) lsm6dsv Gyroscope Wakeup  | STMicro         | ver: 28164 | type: android.sensor.gyroscope(4) | perm: n/a | flags: 0x00000041
+	continuous | minRate=1.00Hz | maxRate=239.98Hz | FIFO (max,reserved) = (10000, 0) events | wakeUp | has-additional-info, 
+0x00000033) opt3001_als_onchange Ambient Light Sensor Non-wakeup | Texas Instruments | ver: 131075 | type: android.sensor.light(5) | perm: n/a | flags: 0x00000002
+	on-change | maxDelay=0us | minDelay=0us | FIFO (max,reserved) = (10000, 0) events | non-wakeUp | 
+0x00000034) opt3001_als_onchange Ambient Light Sensor Wakeup | Texas Instruments | ver: 131075 | type: android.sensor.light(5) | perm: n/a | flags: 0x00000003
+	on-change | maxDelay=0us | minDelay=0us | FIFO (max,reserved) = (10000, 0) events | wakeUp | 
+0x0000003d) bmp5 Pressure Sensor Non-wakeup | BOSCH           | ver: 264 | type: android.sensor.pressure(6) | perm: n/a | flags: 0x00000000
+	continuous | minRate=1.00Hz | maxRate=25.00Hz | FIFO (max,reserved) = (10000, 300) events | non-wakeUp | 
+0x0000003e) bmp5 Pressure Sensor Wakeup | BOSCH           | ver: 264 | type: android.sensor.pressure(6) | perm: n/a | flags: 0x00000001
+	continuous | minRate=1.00Hz | maxRate=25.00Hz | FIFO (max,reserved) = (10000, 300) events | wakeUp | 
+0x0000005b) gravity  Non-wakeup       | QTI             | ver: 1 | type: android.sensor.gravity(9) | perm: n/a | flags: 0x00000000
+	continuous | minRate=5.00Hz | maxRate=200.00Hz | FIFO (max,reserved) = (10000, 300) events | non-wakeUp | 
+0x0000005c) gravity  Wakeup           | QTI             | ver: 1 | type: android.sensor.gravity(9) | perm: n/a | flags: 0x00000001
+	continuous | minRate=5.00Hz | maxRate=200.00Hz | FIFO (max,reserved) = (10000, 300) events | wakeUp | 
+0x00000065) linear_acceleration       | QTI             | ver: 1 | type: android.sensor.linear_acceleration(10) | perm: n/a | flags: 0x00000000
+	continuous | minRate=5.00Hz | maxRate=200.00Hz | FIFO (max,reserved) = (10000, 300) events | non-wakeUp | 
+0x00000066) linear_acceleration_wakeup | QTI             | ver: 1 | type: android.sensor.linear_acceleration(10) | perm: n/a | flags: 0x00000001
+	continuous | minRate=5.00Hz | maxRate=200.00Hz | FIFO (max,reserved) = (10000, 300) events | wakeUp | 
+0x0000006f) Rotation Vector  Non-wakeup | QTI             | ver: 1 | type: android.sensor.rotation_vector(11) | perm: n/a | flags: 0x00000000
+	continuous | minRate=5.00Hz | maxRate=200.00Hz | FIFO (max,reserved) = (10000, 0) events | non-wakeUp | 
+0x00000070) Rotation Vector  Wakeup   | QTI             | ver: 1 | type: android.sensor.rotation_vector(11) | perm: n/a | flags: 0x00000001
+	continuous | minRate=5.00Hz | maxRate=200.00Hz | FIFO (max,reserved) = (10000, 0) events | wakeUp | 
+0x00000083) CT7117X Ambient Temperature Sensor Non-wakeup | Sensylink       | ver: 256 | type: android.sensor.ambient_temperature(13) | perm: n/a | flags: 0x00000002
+	on-change | maxDelay=0us | minDelay=0us | FIFO (max,reserved) = (10000, 0) events | non-wakeUp | 
+0x00000084) CT7117X Ambient Temperature Sensor Wakeup | Sensylink       | ver: 256 | type: android.sensor.ambient_temperature(13) | perm: n/a | flags: 0x00000003
+	on-change | maxDelay=0us | minDelay=0us | FIFO (max,reserved) = (10000, 0) events | wakeUp | 
+0x0000008d) ak0991x Magnetometer-Uncalibrated Non-wakeup | akm             | ver: 146996 | type: android.sensor.magnetic_field_uncalibrated(14) | perm: n/a | flags: 0x00000000
+	continuous | minRate=1.00Hz | maxRate=100.00Hz | FIFO (max,reserved) = (10000, 600) events | non-wakeUp | 
+0x0000008e) ak0991x Magnetometer-Uncalibrated Wakeup | akm             | ver: 146996 | type: android.sensor.magnetic_field_uncalibrated(14) | perm: n/a | flags: 0x00000001
+	continuous | minRate=1.00Hz | maxRate=100.00Hz | FIFO (max,reserved) = (10000, 600) events | wakeUp | 
+0x00000097) Game Rotation Vector  Non-wakeup | QTI             | ver: 1 | type: android.sensor.game_rotation_vector(15) | perm: n/a | flags: 0x00000000
+	continuous | minRate=5.00Hz | maxRate=200.00Hz | FIFO (max,reserved) = (10000, 300) events | non-wakeUp | 
+0x00000098) Game Rotation Vector  Wakeup | QTI             | ver: 1 | type: android.sensor.game_rotation_vector(15) | perm: n/a | flags: 0x00000001
+	continuous | minRate=5.00Hz | maxRate=200.00Hz | FIFO (max,reserved) = (10000, 300) events | wakeUp | 
+0x000000a1) lsm6dsv Gyroscope-Uncalibrated Non-wakeup | STMicro         | ver: 28164 | type: android.sensor.gyroscope_uncalibrated(16) | perm: n/a | flags: 0x00000040
+	continuous | minRate=1.00Hz | maxRate=239.98Hz | FIFO (max,reserved) = (10000, 0) events | non-wakeUp | has-additional-info, 
+0x000000a2) lsm6dsv Gyroscope-Uncalibrated Wakeup | STMicro         | ver: 28164 | type: android.sensor.gyroscope_uncalibrated(16) | perm: n/a | flags: 0x00000041
+	continuous | minRate=1.00Hz | maxRate=239.98Hz | FIFO (max,reserved) = (10000, 0) events | wakeUp | has-additional-info, 
+0x000000ac) sns_smd  Wakeup           | QTI             | ver: 1 | type: android.sensor.significant_motion(17) | perm: n/a | flags: 0x00000005
+	one-shot | maxDelay=0us | minDelay=-1us | no batching | wakeUp | 
+0x000000b5) step_detect  Non-wakeup   | QTI             | ver: 1 | type: android.sensor.step_detector(18) | perm: android.permission.ACTIVITY_RECOGNITION | flags: 0x00000006
+	special-trigger | maxDelay=0us | minDelay=0us | FIFO (max,reserved) = (10000, 300) events | non-wakeUp | 
+0x000000b6) step_detect  Wakeup       | QTI             | ver: 1 | type: android.sensor.step_detector(18) | perm: android.permission.ACTIVITY_RECOGNITION | flags: 0x00000007
+	special-trigger | maxDelay=0us | minDelay=0us | FIFO (max,reserved) = (10000, 300) events | wakeUp | 
+0x000000bf) pedometer_wrist  Non-wakeup | QTI             | ver: 1 | type: android.sensor.step_counter(19) | perm: android.permission.ACTIVITY_RECOGNITION | flags: 0x00000002
+	on-change | maxDelay=0us | minDelay=0us | FIFO (max,reserved) = (10000, 300) events | non-wakeUp | 
+0x000000c0) pedometer_wrist  Wakeup   | QTI             | ver: 1 | type: android.sensor.step_counter(19) | perm: android.permission.ACTIVITY_RECOGNITION | flags: 0x00000003
+	on-change | maxDelay=0us | minDelay=0us | FIFO (max,reserved) = (10000, 300) events | wakeUp | 
+0x000000c9) sns_geomag_rv  Non-wakeup | QTI             | ver: 1 | type: android.sensor.geomagnetic_rotation_vector(20) | perm: n/a | flags: 0x00000000
+	continuous | minRate=5.00Hz | maxRate=100.00Hz | FIFO (max,reserved) = (10000, 0) events | non-wakeUp | 
+0x000000ca) sns_geomag_rv  Wakeup     | QTI             | ver: 1 | type: android.sensor.geomagnetic_rotation_vector(20) | perm: n/a | flags: 0x00000001
+	continuous | minRate=5.00Hz | maxRate=100.00Hz | FIFO (max,reserved) = (10000, 0) events | wakeUp | 
+0x00000106) wrist_tilt_gesture  Wakeup | QTI             | ver: 1 | type: android.sensor.wrist_tilt_gesture(26) | perm: n/a | flags: 0x00000007
+	special-trigger | maxDelay=0us | minDelay=0us | FIFO (max,reserved) = (10000, 0) events | wakeUp | 
+0x00000123) stationary_detect         | QTI             | ver: 1 | type: android.sensor.stationary_detect(29) | perm: n/a | flags: 0x00000004
+	one-shot | maxDelay=0us | minDelay=-1us | no batching | non-wakeUp | 
+0x00000124) stationary_detect_wakeup  | QTI             | ver: 1 | type: android.sensor.stationary_detect(29) | perm: n/a | flags: 0x00000005
+	one-shot | maxDelay=0us | minDelay=-1us | no batching | wakeUp | 
+0x0000012d) motion_detect             | QTI             | ver: 1 | type: android.sensor.motion_detect(30) | perm: n/a | flags: 0x00000004
+	one-shot | maxDelay=0us | minDelay=-1us | no batching | non-wakeUp | 
+0x0000012e) motion_detect_wakeup      | QTI             | ver: 1 | type: android.sensor.motion_detect(30) | perm: n/a | flags: 0x00000005
+	one-shot | maxDelay=0us | minDelay=-1us | no batching | wakeUp | 
+0x0000015f) lsm6dsv Accelerometer-Uncalibrated Non-wakeup | STMicro         | ver: 28164 | type: android.sensor.accelerometer_uncalibrated(35) | perm: n/a | flags: 0x00000000
+	continuous | minRate=1.00Hz | maxRate=239.98Hz | FIFO (max,reserved) = (10000, 2000) events | non-wakeUp | 
+0x00000160) lsm6dsv Accelerometer-Uncalibrated Wakeup | STMicro         | ver: 28164 | type: android.sensor.accelerometer_uncalibrated(35) | perm: n/a | flags: 0x00000001
+	continuous | minRate=1.00Hz | maxRate=239.98Hz | FIFO (max,reserved) = (10000, 2000) events | wakeUp | 
+0x00000425) steng1ax Electro Neuro Graph Sensor Non-wakeup | STMicro         | ver: 65538 | type:       qti.sensor.eng(33171006) | perm: n/a | flags: 0x00000000
+	continuous | minRate=1.00Hz | maxRate=800.00Hz | FIFO (max,reserved) = (10000, 0) events | non-wakeUp | 
+0x00000426) steng1ax Electro Neuro Graph Sensor Wakeup | STMicro         | ver: 65538 | type:       qti.sensor.eng(33171006) | perm: n/a | flags: 0x00000001
+	continuous | minRate=1.00Hz | maxRate=800.00Hz | FIFO (max,reserved) = (10000, 0) events | wakeUp | 
+0x00000431) CT7117X Skin Temperature Sensor Non-wakeup | Sensylink       | ver: 256 | type: qti.sensor.skin_temp(33171007) | perm: n/a | flags: 0x00000002
+	on-change | maxDelay=0us | minDelay=0us | FIFO (max,reserved) = (10000, 0) events | non-wakeUp | 
+0x00000432) CT7117X Skin Temperature Sensor Wakeup | Sensylink       | ver: 256 | type: qti.sensor.skin_temp(33171007) | perm: n/a | flags: 0x00000003
+	on-change | maxDelay=0us | minDelay=0us | FIFO (max,reserved) = (10000, 0) events | wakeUp | 
+0x01000001) Dynamic Sensor Manager    | Google          | ver: 1 | type: android.sensor.dynamic_sensor_meta(32) | perm: n/a | flags: 0x00000007
+	special-trigger | minRate=1000.00Hz | maxRate=1000.00Hz | no batching | wakeUp | 
+0x5f636779) Corrected Gyroscope Sensor | AOSP            | ver: 1 | type: android.sensor.gyroscope(4) | perm: n/a | flags: 0x00000000
+	continuous | maxDelay=0us | maxRate=239.98Hz | no batching | non-wakeUp | 
+0x5f676172) Game Rotation Vector Sensor | AOSP            | ver: 3 | type: android.sensor.game_rotation_vector(15) | perm: n/a | flags: 0x00000000
+	continuous | maxDelay=0us | maxRate=239.98Hz | no batching | non-wakeUp | 
+0x5f676273) Gyroscope Bias (debug)    | AOSP            | ver: 1 | type: android.sensor.accelerometer(1) | perm: n/a | flags: 0x00000000
+	continuous | maxDelay=0us | maxRate=239.98Hz | no batching | non-wakeUp | 
+0x5f67656f) GeoMag Rotation Vector Sensor | AOSP            | ver: 3 | type: android.sensor.geomagnetic_rotation_vector(20) | perm: n/a | flags: 0x00000000
+	continuous | maxDelay=0us | maxRate=239.98Hz | no batching | non-wakeUp | 
+0x5f677276) Gravity Sensor            | AOSP            | ver: 3 | type: android.sensor.gravity(9) | perm: n/a | flags: 0x00000000
+	continuous | maxDelay=0us | maxRate=239.98Hz | no batching | non-wakeUp | 
+0x5f6c696e) Linear Acceleration Sensor | AOSP            | ver: 3 | type: android.sensor.linear_acceleration(10) | perm: n/a | flags: 0x00000000
+	continuous | maxDelay=0us | maxRate=239.98Hz | no batching | non-wakeUp | 
+0x5f726f76) Rotation Vector Sensor    | AOSP            | ver: 3 | type: android.sensor.rotation_vector(11) | perm: n/a | flags: 0x00000000
+	continuous | maxDelay=0us | maxRate=239.98Hz | no batching | non-wakeUp | 
+0x5f797072) Orientation Sensor        | AOSP            | ver: 1 | type: android.sensor.orientation(3) | perm: n/a | flags: 0x00000000
+	continuous | maxDelay=0us | maxRate=239.98Hz | no batching | non-wakeUp | 
+Fusion States:
+9-axis fusion disabled (0 clients), gyro-rate= 200.00Hz, q=< 0, 0, 0, 0 > (0), b=< 0, 0, 0 >
+game fusion(no mag) disabled (0 clients), gyro-rate= 200.00Hz, q=< 0, 0, 0, 0 > (0), b=< 0, 0, 0 >
+geomag fusion (no gyro) disabled (0 clients), gyro-rate= 200.00Hz, q=< 0, 0, 0, 0 > (0), b=< 0, 0, 0 >
+Recent Sensor events:
+pedometer_wrist  Non-wakeup: last 1 events
+	 1 (ts=17.258279573, wall=08:43:48.656) [value masked]
+lsm6dsv Accelerometer Non-wakeup: last 50 events
+	 1 (ts=132.259461894, wall=08:45:43.743) 0.28, -2.73, 9.55, 
+	 2 (ts=132.463249394, wall=08:45:45.728) 0.30, -2.63, 9.68, 
+	 3 (ts=132.667035228, wall=08:45:45.728) 0.29, -2.74, 9.45, 
+	 4 (ts=132.870822415, wall=08:45:45.728) 0.26, -2.75, 9.55, 
+	 5 (ts=133.074605853, wall=08:45:45.728) 0.26, -2.75, 9.55, 
+	 6 (ts=133.278390332, wall=08:45:45.728) 0.31, -2.68, 9.58, 
+	 7 (ts=133.482175748, wall=08:45:45.728) 0.31, -2.72, 9.55, 
+	 8 (ts=133.685963353, wall=08:45:45.728) 0.29, -2.74, 9.55, 
+	 9 (ts=133.889747623, wall=08:45:45.728) 0.29, -2.74, 9.55, 
+	10 (ts=134.093537207, wall=08:45:45.728) 0.28, -2.71, 9.58, 
+	11 (ts=134.297326269, wall=08:45:47.754) 0.28, -2.73, 9.53, 
+	12 (ts=134.501115644, wall=08:45:47.754) 0.28, -2.75, 9.55, 
+	13 (ts=134.704906894, wall=08:45:47.754) 0.28, -2.74, 9.56, 
+	14 (ts=134.908699915, wall=08:45:47.754) 0.29, -2.68, 9.59, 
+	15 (ts=135.112490228, wall=08:45:47.754) 0.18, -2.69, 9.56, 
+	16 (ts=135.316277103, wall=08:45:47.754) 0.27, -2.73, 9.53, 
+	17 (ts=135.520066894, wall=08:45:47.754) 0.27, -2.74, 9.48, 
+	18 (ts=135.723854811, wall=08:45:47.754) 0.27, -2.70, 9.64, 
+	19 (ts=135.927643978, wall=08:45:47.754) 0.28, -2.75, 9.55, 
+	20 (ts=136.131434915, wall=08:45:47.754) 0.28, -2.66, 9.63, 
+	21 (ts=136.335224811, wall=08:45:49.722) 0.29, -2.72, 9.52, 
+	22 (ts=136.539013353, wall=08:45:49.722) 0.30, -2.74, 9.54, 
+	23 (ts=136.742799394, wall=08:45:49.722) 0.29, -2.75, 9.55, 
+	24 (ts=136.946588665, wall=08:45:49.722) 0.30, -2.73, 9.55, 
+	25 (ts=137.150378382, wall=08:45:49.722) 0.29, -2.75, 9.56, 
+	26 (ts=137.354167965, wall=08:45:49.722) 0.30, -2.73, 9.56, 
+	27 (ts=137.557955361, wall=08:45:49.722) 0.28, -2.74, 9.56, 
+	28 (ts=137.761741924, wall=08:45:49.722) 0.28, -2.73, 9.55, 
+	29 (ts=137.965526195, wall=08:45:49.722) 0.29, -2.73, 9.56, 
+	30 (ts=138.169311715, wall=08:45:49.722) 0.30, -2.72, 9.59, 
+	31 (ts=138.373097861, wall=08:45:51.722) 0.31, -2.75, 9.52, 
+	32 (ts=138.576880570, wall=08:45:51.722) 0.30, -2.75, 9.57, 
+	33 (ts=138.780663903, wall=08:45:51.722) 0.30, -2.76, 9.55, 
+	34 (ts=138.984451090, wall=08:45:51.722) 0.31, -2.72, 9.56, 
+	35 (ts=139.188236820, wall=08:45:51.722) 0.26, -2.67, 9.60, 
+	36 (ts=139.392023070, wall=08:45:51.722) 0.29, -2.76, 9.51, 
+	37 (ts=139.595810674, wall=08:45:51.722) 0.28, -2.74, 9.57, 
+	38 (ts=139.799601403, wall=08:45:51.722) 0.27, -2.76, 9.55, 
+	39 (ts=140.003390778, wall=08:45:51.722) 0.28, -2.75, 9.56, 
+	40 (ts=140.207180153, wall=08:45:51.722) 0.37, -2.73, 9.59, 
+	41 (ts=140.410967236, wall=08:45:53.731) 0.02, -2.79, 9.49, 
+	42 (ts=140.614755778, wall=08:45:53.731) 0.20, -2.74, 9.57, 
+	43 (ts=140.818545570, wall=08:45:53.731) 0.28, -2.69, 9.57, 
+	44 (ts=141.022335882, wall=08:45:53.731) 0.26, -2.70, 9.56, 
+	45 (ts=141.226125049, wall=08:45:53.731) 0.18, -2.69, 9.59, 
+	46 (ts=141.429916195, wall=08:45:53.731) 0.10, -2.69, 9.57, 
+	47 (ts=141.633709320, wall=08:45:53.731) -0.00, -2.69, 9.54, 
+	48 (ts=141.837502236, wall=08:45:53.731) -0.10, -2.56, 9.63, 
+	49 (ts=142.041290882, wall=08:45:53.731) -0.19, -2.54, 9.62, 
+	50 (ts=142.245080361, wall=08:45:53.731) -0.32, -2.59, 9.58, 
+Active sensors:
+lsm6dsv Accelerometer Non-wakeup (handle=0x0000000b, connections=1)
+step_detect  Non-wakeup (handle=0x000000b5, connections=1)
+pedometer_wrist  Non-wakeup (handle=0x000000bf, connections=1)
+wrist_tilt_gesture  Wakeup (handle=0x00000106, connections=1)
+Dynamic Sensor Manager (handle=0x01000001, connections=1)
+Socket Buffer size = 984 events
+WakeLock Status: not held 
+Mode : NORMAL
+Sensor Privacy: disabled
+4 open event connections
+Connection Number: 0 
+	Operating Mode: NORMAL
+	 com.android.server.power.FaceDownDetector | WakeLockRefCount 0 | uid 1000 | cache size 0 | max cache size 0 | has sensor access: true
+	 lsm6dsv Accelerometer Non-wakeup 0x0000000b | first flush pending: false | pending flush events 0 
+Connection Number: 1 
+	Operating Mode: NORMAL
+	 com.qualcomm.qti.standby.state.TTWSensorListener | WakeLockRefCount 0 | uid 1000 | cache size 0 | max cache size 0 | has sensor access: true
+	 wrist_tilt_gesture  Wakeup 0x00000106 | first flush pending: false | pending flush events 0 
+Connection Number: 2 
+	Operating Mode: NORMAL
+	 com.android.server.SensorNotificationService | WakeLockRefCount 0 | uid 1000 | cache size 0 | max cache size 0 | has sensor access: true
+	 Dynamic Sensor Manager 0x01000001 | first flush pending: false | pending flush events 0 
+Connection Number: 3 
+	Operating Mode: NORMAL
+	 com.qualcomm.qti.weartech.watchface.ui.screens.watchface.wallpaper.face.SportsMatrix | WakeLockRefCount 0 | uid 10027 | cache size 0 | max cache size 0 | has sensor access: true
+	 pedometer_wrist  Non-wakeup 0x000000bf | first flush pending: false | pending flush events 0 
+	 step_detect  Non-wakeup 0x000000b5 | first flush pending: false | pending flush events 0 
+0 open direct connections
+Previous Registrations:
+08:45:39 + 0x0000000b pid= 1766 uid= 1000 samplingPeriod=  200000us batchingPeriod= 2000000us result=OK (sensor, package): (lsm6dsv Accelerometer Non-wakeup, com.android.server.power.FaceDownDetector)
+08:44:52 - 0x0000000b pid= 1766 uid= 1000 samplingPeriod=   N/A  us batchingPeriod=   N/A  us result=OK (sensor, package): (lsm6dsv Accelerometer Non-wakeup, com.android.server.power.FaceDownDetector)
+08:43:49 + 0x00000106 pid= 2489 uid= 1000 samplingPeriod=  200000us batchingPeriod=       0us result=OK (sensor, package): (wrist_tilt_gesture  Wakeup , com.qualcomm.qti.standby.state.TTWSensorListener)
+08:43:48 + 0x01000001 pid= 1766 uid= 1000 samplingPeriod=    1000us batchingPeriod=       0us result=OK (sensor, package): (Dynamic Sensor Manager     , com.android.server.SensorNotificationService)
+08:43:48 + 0x000000bf pid= 2366 uid=10027 samplingPeriod=  200000us batchingPeriod=       0us result=OK (sensor, package): (pedometer_wrist  Non-wakeup, com.qualcomm.qti.weartech.watchface.ui.screens.watchface.wallpaper.face.SportsMatrix)
+08:43:48 + 0x000000b5 pid= 2366 uid=10027 samplingPeriod=  200000us batchingPeriod=       0us result=OK (sensor, package): (step_detect  Non-wakeup    , com.qualcomm.qti.weartech.watchface.ui.screens.watchface.wallpaper.face.SportsMatrix)
+08:43:48 + 0x0000000b pid= 1766 uid= 1000 samplingPeriod=  200000us batchingPeriod= 2000000us result=OK (sensor, package): (lsm6dsv Accelerometer Non-wakeup, com.android.server.power.FaceDownDetector)
+
+=== BATTERY ===
+Current Battery Service state:
+  AC powered: false
+  USB powered: false
+  Wireless powered: false
+  Dock powered: false
+  Max charging current: 0
+ Time when the latest updated value of the Max charging current was sent via battery changed broadcast: +15s357ms
+  Max charging voltage: 0
+  Charge counter: 397485
+  status: 3
+  health: 2
+  present: true
+  level: 100
+  scale: 100
+  voltage: 4217
+ Time when the latest updated value of the voltage was sent via battery changed broadcast: +15s357ms
+ The last voltage value sent via the battery changed broadcast: 4210
+  temperature: 300
+  technology: 7
+  Charging state: 0
+  Charging policy: 0
+  Capacity level: -1
+
+=== VIBRATOR ===
+VibratorManagerService:
+  VibrationSettings:
+    vibrateOn = true
+    vibrateInputDevices = false
+    batterySaverMode = false
+    ringerMode = normal
+    onWirelessCharger = false
+    processStateCache size = 41
+    VibrationIntensities:
+      UNKNOWN = MEDIUM, default: MEDIUM
+      ALARM = MEDIUM, default: MEDIUM
+      TOUCH = MEDIUM, default: MEDIUM
+      MEDIA = MEDIUM, default: MEDIUM
+      RINGTONE = MEDIUM, default: MEDIUM
+      PHYSICAL_EMULATION = MEDIUM, default: MEDIUM
+      NOTIFICATION = MEDIUM, default: MEDIUM
+      HARDWARE_FEEDBACK = MEDIUM, default: MEDIUM
+      COMMUNICATION_REQUEST = MEDIUM, default: MEDIUM
+      ACCESSIBILITY = MEDIUM, default: MEDIUM
+      IME = MEDIUM, default: MEDIUM
+    VibrationConfig:
+      ignoreVibrationsOnWirelessCharger = false
+      defaultVibrationAmplitude = 255
+      hapticChannelMaxAmplitude = 0.0
+      rampStepDurationMs = 5
+      rampDownDurationMs = 0
+      requestVibrationParamsForUsages = [ALARM, RINGTONE, NOTIFICATION, COMMUNICATION_REQUEST]
+      requestVibrationParamsTimeoutMs = 50
+  
+  VibrationScaler:
+    ScaleLevels:
+      VERY_LOW = 0.6
+      LOW = 0.8
+      NONE = 1.0
+      HIGH = 1.2
+      VERY_HIGH = 1.4
+    AdaptiveHapticsScales:
+  
+  Vibrators:
+    Vibrator (id=0):
+      currentState = IDLE
+      currentAmplitude = 0.0
+      vibratorInfoLoadSuccessful = true
+      vibratorStateListener size = 0
+      VibratorInfo:
+        id = 0
+        capabilities = [ON_CALLBACK, PERFORM_CALLBACK, AMPLITUDE_CONTROL, EXTERNAL_CONTROL, EXTERNAL_AMPLITUDE_CONTROL]
+        capabilitiesFlags = 11111
+        supportedEffects = [CLICK, DOUBLE_CLICK, TICK, THUD, POP, HEAVY_CLICK]
+        supportedPrimitives = []
+        supportedBraking = []
+        primitiveDelayMax = 1000
+        compositionSizeMax = 256
+        pwlePrimitiveDurationMax = 0
+        pwleSizeMax = 0
+        q-factor = NaN
+        frequencyProfileLegacy = FrequencyProfileLegacy{mFrequencyRange=null, mMinFrequency=NaN, mResonantFrequency=NaN, mFrequencyResolution=NaN, mMaxAmplitudes count=0}
+        frequencyProfile = FrequencyProfile{mResonantFrequency=NaN, mFrequenciesHz=null, mOutputAccelerationsGs=null, mMinFrequencyHz=NaN, mMaxFrequencyHz=NaN, mMaxOutputAccelerationGs=NaN}
+        mMaxEnvelopeEffectSize = 0
+        mMinEnvelopeEffectControlPointDurationMillis = 0
+        mMaxEnvelopeEffectControlPointDurationMillis = 0
+  
+  CurrentVibration:
+    null
+  
+  NextVibration:
+    null
+  
+  
+  Recent vibrations:
+  
+  
+  Aggregated vibration history:
+  
+  
+  VibratorControlService:
+    isVibratorControllerRegistered = false
+    hasPendingVibrationParamsRequest = false
+    
+    Vibration parameters update history:
+
+=== SERVICES ===
+Found 357 services:
+0	DockObserver: []
+1	SurfaceFlinger: [android.ui.ISurfaceComposer]
+2	SurfaceFlingerAIDL: [android.gui.ISurfaceComposer]
+3	accessibility: [android.view.accessibility.IAccessibilityManager]
+4	account: [android.accounts.IAccountManager]
+5	activity: [android.app.IActivityManager]
+6	activity_task: [android.app.IActivityTaskManager]
+7	adb: [android.debug.IAdbManager]
+8	adservices_manager: [android.app.adservices.IAdServicesManager]
+9	advanced_protection: [android.security.advancedprotection.IAdvancedProtectionService]
+10	alarm: [android.app.IAlarmManager]
+11	android.frameworks.cameraservice.service.ICameraService/default: [android.frameworks.cameraservice.service.ICameraService]
+12	android.frameworks.devicestate.IDeviceStateService/default: [android.frameworks.devicestate.IDeviceStateService]
+13	android.frameworks.location.altitude.IAltitudeService/default: [android.frameworks.location.altitude.IAltitudeService]
+14	android.frameworks.sensorservice.ISensorManager/default: [android.frameworks.sensorservice.ISensorManager]
+15	android.frameworks.stats.IStats/default: [android.frameworks.stats.IStats]
+16	android.frameworks.vibrator.IVibratorControlService/default: [android.frameworks.vibrator.IVibratorControlService]
+17	android.hardware.audio.core.IConfig/default: []
+18	android.hardware.audio.core.IModule/bluetooth: []
+19	android.hardware.audio.core.IModule/default: []
+20	android.hardware.audio.core.IModule/r_submix: []
+21	android.hardware.audio.core.IModule/usb: []
+22	android.hardware.audio.effect.IFactory/default: []
+23	android.hardware.bluetooth.IBluetoothHci/default: []
+24	android.hardware.bluetooth.audio.IBluetoothAudioProviderFactory/default: []
+25	android.hardware.bluetooth.finder.IBluetoothFinder/default: []
+26	android.hardware.bluetooth.lmp_event.IBluetoothLmpEvent/default: []
+27	android.hardware.bluetooth.ranging.IBluetoothChannelSounding/default: []
+28	android.hardware.bluetooth.socket.IBluetoothSocket/default: []
+29	android.hardware.boot.IBootControl/default: []
+30	android.hardware.camera.provider.ICameraProvider/vendor_qti/0: []
+31	android.hardware.cas.IMediaCasService/default: [android.hardware.cas.IMediaCasService]
+32	android.hardware.contexthub.IContextHub/default: []
+33	android.hardware.dumpstate.IDumpstateDevice/default: []
+34	android.hardware.gatekeeper.IGatekeeper/default: []
+35	android.hardware.gnss.IGnss/default: []
+36	android.hardware.graphics.allocator.IAllocator/default: [android.hardware.graphics.allocator.IAllocator]
+37	android.hardware.graphics.composer3.IComposer/default: [android.hardware.graphics.composer3.IComposer]
+38	android.hardware.health.IHealth/default: []
+39	android.hardware.identity.IIdentityCredentialStore/default: []
+40	android.hardware.media.c2.IComponentStore/default: [android.hardware.media.c2.IComponentStore]
+41	android.hardware.media.c2.IComponentStore/default2: [android.hardware.media.c2.IComponentStore]
+42	android.hardware.media.c2.IComponentStore/software: [android.hardware.media.c2.IComponentStore]
+43	android.hardware.nfc.INfc/default: []
+44	android.hardware.power.IPower/default: []
+45	android.hardware.power.stats.IPowerStats/default: []
+46	android.hardware.radio.config.IRadioConfig/default: [android.hardware.radio.config.IRadioConfig]
+47	android.hardware.radio.data.IRadioData/slot1: [android.hardware.radio.data.IRadioData]
+48	android.hardware.radio.messaging.IRadioMessaging/slot1: [android.hardware.radio.messaging.IRadioMessaging]
+49	android.hardware.radio.modem.IRadioModem/slot1: [android.hardware.radio.modem.IRadioModem]
+50	android.hardware.radio.network.IRadioNetwork/slot1: [android.hardware.radio.network.IRadioNetwork]
+51	android.hardware.radio.sap.ISap/slot1: [android.hardware.radio.sap.ISap]
+52	android.hardware.radio.sim.IRadioSim/slot1: [android.hardware.radio.sim.IRadioSim]
+53	android.hardware.radio.voice.IRadioVoice/slot1: [android.hardware.radio.voice.IRadioVoice]
+54	android.hardware.secure_element.ISecureElement/SIM1: [android.hardware.secure_element.ISecureElement]
+55	android.hardware.secure_element.ISecureElement/eSE1: []
+56	android.hardware.security.keymint.IKeyMintDevice/default: []
+57	android.hardware.security.keymint.IRemotelyProvisionedComponent/default: [android.hardware.security.keymint.IRemotelyProvisionedComponent]
+58	android.hardware.security.secureclock.ISecureClock/default: []
+59	android.hardware.security.sharedsecret.ISharedSecret/default: []
+60	android.hardware.sensors.ISensors/default: []
+61	android.hardware.soundtrigger3.ISoundTriggerHw/default: []
+62	android.hardware.tetheroffload.IOffload/default: []
+63	android.hardware.thermal.IThermal/default: []
+64	android.hardware.usb.IUsb/default: []
+65	android.hardware.usb.gadget.IUsbGadget/default: []
+66	android.hardware.uwb.IUwb/default: []
+67	android.hardware.vibrator.IVibrator/default: []
+68	android.hardware.wifi.IWifi/default: []
+69	android.media.audio.IHalAdapterVendorExtension/default: [android.media.audio.IHalAdapterVendorExtension]
+70	android.os.UpdateEngineService: []
+71	android.os.UpdateEngineStableService: []
+72	android.se.omapi.ISecureElementService/default: [android.se.omapi.ISecureElementService]
+73	android.security.apc: [android.security.apc.IProtectedConfirmation]
+74	android.security.authorization: [android.security.authorization.IKeystoreAuthorization]
+75	android.security.compat: [android.security.compat.IKeystoreCompatService]
+76	android.security.legacykeystore: [android.security.legacykeystore.ILegacyKeystore]
+77	android.security.maintenance: [android.security.maintenance.IKeystoreMaintenance]
+78	android.security.metrics: [android.security.metrics.IKeystoreMetrics]
+79	android.service.gatekeeper.IGateKeeperService: []
+80	android.system.keystore2.IKeystoreService/default: [android.system.keystore2.IKeystoreService]
+81	android.system.net.netd.INetd/default: []
+82	android.system.suspend.ISystemSuspend/default: []
+83	android.system.vmtethering.IVmTethering: [android.system.vmtethering.IVmTethering]
+84	android.system.vold.IVold/default: []
+85	app_binding: []
+86	app_function: [android.app.appfunctions.IAppFunctionManager]
+87	app_hibernation: [android.apphibernation.IAppHibernationService]
+88	app_integrity: [android.content.integrity.IAppIntegrityManager]
+89	app_search: [android.app.appsearch.aidl.IAppSearchManager]
+90	appops: [com.android.internal.app.IAppOpsService]
+91	attestation_verification: [android.security.attestationverification.IAttestationVerificationManagerService]
+92	audio: [android.media.IAudioService]
+93	auth: [android.hardware.biometrics.IAuthService]
+94	authentication_policy: [android.security.authenticationpolicy.IAuthenticationPolicyService]
+95	background_install_control: [android.content.pm.IBackgroundInstallControlService]
+96	battery: []
+97	batteryproperties: [android.os.IBatteryPropertiesRegistrar]
+98	batterystats: [com.android.internal.app.IBatteryStats]
+99	binder_calls_stats: []
+100	biometric: [android.hardware.biometrics.IBiometricService]
+101	blob_store: [android.app.blob.IBlobStoreManager]
+102	bluetooth_manager: [android.bluetooth.IBluetoothManager]
+103	bugreport: [android.os.IDumpstate]
+104	cacheinfo: []
+105	carrier_config: [com.android.internal.telephony.ICarrierConfigLoader]
+106	clipboard: [android.content.IClipboard]
+107	color_display: [android.hardware.display.IColorDisplayManager]
+108	connectivity: [android.net.IConnectivityManager]
+109	connectivity_native: [android.net.connectivity.aidl.ConnectivityNative]
+110	connmetrics: [android.net.IIpConnectivityMetrics]
+111	content: [android.content.IContentService]
+112	contexthub: [android.hardware.location.IContextHubService]
+113	country_detector: [android.location.ICountryDetector]
+114	cpu_monitor: []
+115	cpuinfo: []
+116	crossprofileapps: [android.content.pm.ICrossProfileApps]
+117	dataloader_manager: [android.content.pm.IDataLoaderManager]
+118	dbinfo: []
+119	device_config: []
+120	device_identifiers: [android.os.IDeviceIdentifiersPolicyService]
+121	device_lock: [android.devicelock.IDeviceLockService]
+122	device_policy: [android.app.admin.IDevicePolicyManager]
+123	device_state: [android.hardware.devicestate.IDeviceStateManager]
+124	deviceidle: [android.os.IDeviceIdleController]
+125	devicestoragemonitor: []
+126	diskstats: []
+127	display: [android.hardware.display.IDisplayManager]
+128	display.smomoservice: [android.display.ISmomoService]
+129	dnsresolver: []
+130	domain_verification: [android.content.pm.verify.domain.IDomainVerificationManager]
+131	dreams: [android.service.dreams.IDreamManager]
+132	drm.drmManager: [drm.IDrmManagerService]
+133	dropbox: [com.android.internal.os.IDropBoxManagerService]
+134	dynamic_instrumentation: [android.os.instrumentation.IDynamicInstrumentationManager]
+135	dynamic_system: [android.os.image.IDynamicSystemService]
+136	ecm_enhanced_confirmation: [android.app.ecm.IEnhancedConfirmationManager]
+137	econtroller: [com.android.internal.telephony.euicc.IEuiccController]
+138	emergency_affordance: []
+139	ethernet: [android.net.IEthernetManager]
+140	euicc_card_controller: [com.android.internal.telephony.euicc.IEuiccCardController]
+141	external_vibrator_service: [android.os.IExternalVibratorService]
+142	extphone: []
+143	feature_flags: [android.flags.IFeatureFlags]
+144	file_integrity: [android.security.IFileIntegrityService]
+145	font: [com.android.internal.graphics.fonts.IFontManager]
+146	game: [android.app.IGameManagerService]
+147	gfxinfo: []
+148	gpu: [android.graphicsenv.IGpuService]
+149	grammatical_inflection: [android.app.IGrammaticalInflectionManager]
+150	graphicsstats: [android.view.IGraphicsStats]
+151	hardware_properties: [android.os.IHardwarePropertiesManager]
+152	healthconnect: [android.health.connect.aidl.IHealthConnectService]
+153	imms: [com.android.internal.telephony.IMms]
+154	incident: []
+155	incidentcompanion: [android.os.IIncidentCompanion]
+156	incremental: [android.os.incremental.IIncrementalService]
+157	input: [android.hardware.input.IInputManager]
+158	input_method: [com.android.internal.view.IInputMethodManager]
+159	inputflinger: [android.os.IInputFlinger]
+160	installd: []
+161	intrusion_detection: [android.security.intrusiondetection.IIntrusionDetectionService]
+162	ions: [com.android.internal.telephony.IOns]
+163	iphonesubinfo: [com.android.internal.telephony.IPhoneSubInfo]
+164	ipsec: [android.net.IIpSecService]
+165	isms: [com.android.internal.telephony.ISms]
+166	isub: [com.android.internal.telephony.ISub]
+167	jobscheduler: [android.app.job.IJobScheduler]
+168	launcherapps: [android.content.pm.ILauncherApps]
+169	legacy_permission: [android.permission.ILegacyPermissionManager]
+170	lights: [android.hardware.lights.ILightsManager]
+171	locale: [android.app.ILocaleManager]
+172	location: [android.location.ILocationManager]
+173	location_time_zone_manager: []
+174	lock_settings: [com.android.internal.widget.ILockSettings]
+175	logcat: [android.os.logcat.ILogcatManagerService]
+176	looper_stats: []
+177	manager: [android.os.IServiceManager]
+178	mdns: []
+179	media.aaudio: [aaudio.IAAudioService]
+180	media.audio_flinger: [android.media.IAudioFlingerService]
+181	media.audio_policy: [android.media.IAudioPolicyService]
+182	media.camera: [android.hardware.ICameraService]
+183	media.camera.proxy: [android.hardware.ICameraServiceProxy]
+184	media.extractor: [android.IMediaExtractorService]
+185	media.metrics: [android.media.IMediaMetricsService]
+186	media.player: [android.media.IMediaPlayerService]
+187	media.resource_manager: [android.media.IResourceManagerService]
+188	media.resource_observer: [android.media.IResourceObserverService]
+189	media_communication: [android.media.IMediaCommunicationService]
+190	media_metrics: [android.media.metrics.IMediaMetricsManager]
+191	media_projection: [android.media.projection.IMediaProjectionManager]
+192	media_router: [android.media.IMediaRouterService]
+193	media_session: [android.media.session.ISessionManager]
+194	meminfo: []
+195	memtrack.proxy: [android.hardware.memtrack.IMemtrack]
+196	midi: [android.media.midi.IMidiManager]
+197	mount: [android.os.storage.IStorageManager]
+198	nearby: [android.nearby.INearbyManager]
+199	netd: []
+200	netd_listener: [android.net.metrics.INetdEventListener]
+201	netpolicy: [android.net.INetworkPolicyManager]
+202	netstats: [android.net.INetworkStatsService]
+203	network_management: [android.os.INetworkManagementService]
+204	network_score: [android.net.INetworkScoreService]
+205	network_stack: [android.net.INetworkStackConnector]
+206	network_time_update_service: []
+207	network_watchlist: [com.android.internal.net.INetworkWatchlistManager]
+208	nfc: [android.nfc.INfcAdapter]
+209	notification: [android.app.INotificationManager]
+210	oem_lock: [android.service.oemlock.IOemLockService]
+211	on_device_intelligence: [android.app.ondeviceintelligence.IOnDeviceIntelligenceManager]
+212	otadexopt: [android.content.pm.IOtaDexopt]
+213	overlay: [android.content.om.IOverlayManager]
+214	pac_proxy: [android.net.IPacProxyManager]
+215	package: [android.content.pm.IPackageManager]
+216	package_native: [android.content.pm.IPackageManagerNative]
+217	people: [android.app.people.IPeopleManager]
+218	performance_hint: [android.os.IHintManager]
+219	permission: [android.os.IPermissionController]
+220	permission_checker: [android.permission.IPermissionChecker]
+221	permissionmgr: [android.permission.IPermissionManager]
+222	persistent_data_block: [android.service.persistentdata.IPersistentDataBlockService]
+223	phone: [com.android.internal.telephony.ITelephony]
+224	pinner: [android.app.pinner.IPinnerService]
+225	platform_compat: [com.android.internal.compat.IPlatformCompat]
+226	platform_compat_native: [com.android.internal.compat.IPlatformCompatNative]
+227	power: [android.os.IPowerManager]
+228	powerstats: [android.os.IPowerStatsService]
+229	processinfo: [android.os.IProcessInfoService]
+230	procstats: [com.android.internal.app.procstats.IProcessStats]
+231	profiling_service: [android.os.IProfilingService]
+232	qti.radio.extphone: [org.codeaurora.internal.IExtTelephony]
+233	ranging: [android.ranging.IRangingAdapter]
+234	reboot_readiness: [android.scheduling.IRebootReadinessManager]
+235	recovery: [android.os.IRecoverySystem]
+236	remote_provisioning: [android.security.rkp.IRemoteProvisioning]
+237	resources: [android.content.res.IResourcesManager]
+238	restrictions: [android.content.IRestrictionsManager]
+239	role: [android.app.role.IRoleManager]
+240	rollback: [android.content.rollback.IRollbackManager]
+241	runtime: []
+242	safety_center: [android.safetycenter.ISafetyCenterManager]
+243	scheduling_policy: [android.os.ISchedulingPolicyService]
+244	sdk_sandbox: [android.app.sdksandbox.ISdkSandboxManager]
+245	search: [android.app.ISearchManager]
+246	sec_key_att_app_id_provider: [android.security.keystore.IKeyAttestationApplicationIdProvider]
+247	secure_element: [android.se.omapi.ISecureElementService]
+248	security_state: [android.os.ISecurityStateManager]
+249	sensitive_content_protection_service: [android.view.ISensitiveContentProtectionManager]
+250	sensor_privacy: [android.hardware.ISensorPrivacyManager]
+251	sensorservice: [android.gui.SensorServer]
+252	serial: [android.hardware.ISerialManager]
+253	servicediscovery: [android.net.nsd.INsdManager]
+254	settings: []
+255	shortcut: [android.content.pm.IShortcutService]
+256	simphonebook: [com.android.internal.telephony.IIccPhoneBook]
+257	slice: [android.app.slice.ISliceManager]
+258	soundtrigger: [com.android.internal.app.ISoundTriggerService]
+259	soundtrigger_middleware: [android.media.soundtrigger_middleware.ISoundTriggerMiddlewareService]
+260	speech_recognition: [android.speech.IRecognitionServiceManager]
+261	stats: [android.os.IStatsd]
+262	statsbootstrap: [android.os.IStatsBootstrapAtomService]
+263	statscompanion: [android.os.IStatsCompanionService]
+264	statsmanager: [android.os.IStatsManagerService]
+265	statusbar: [com.android.internal.statusbar.IStatusBarService]
+266	storaged: [android.os.IStoraged]
+267	storaged_pri: [android.os.storaged.IStoragedPrivate]
+268	storagestats: [android.app.usage.IStorageStatsManager]
+269	supervision: [android.app.supervision.ISupervisionManager]
+270	suspend_control: []
+271	suspend_control_internal: []
+272	system_config: [android.os.ISystemConfig]
+273	system_server_dumper: []
+274	system_update: [android.os.ISystemUpdateManager]
+275	telecom: [com.android.internal.telecom.ITelecomService]
+276	telephony.registry: [com.android.internal.telephony.ITelephonyRegistry]
+277	telephony_ims: [android.telephony.ims.aidl.IImsRcsController]
+278	testharness: []
+279	tethering: [android.net.ITetheringConnector]
+280	textclassification: [android.service.textclassifier.ITextClassifierService]
+281	textservices: [com.android.internal.textservice.ITextServicesManager]
+282	texttospeech: [android.speech.tts.ITextToSpeechManager]
+283	thermalservice: [android.os.IThermalService]
+284	time_detector: [android.app.timedetector.ITimeDetectorService]
+285	time_zone_detector: [android.app.timezonedetector.ITimeZoneDetectorService]
+286	tracing.proxy: [android.tracing.ITracingServiceProxy]
+287	tradeinmode: [android.os.ITradeInMode]
+288	transparency: [com.android.internal.os.IBinaryTransparencyService]
+289	trust: [android.app.trust.ITrustManager]
+290	uimode: [android.app.IUiModeManager]
+291	updatelock: [android.os.IUpdateLock]
+292	uri_grants: [android.app.IUriGrantsManager]
+293	usagestats: [android.app.usage.IUsageStatsManager]
+294	usb: [android.hardware.usb.IUsbManager]
+295	user: [android.os.IUserManager]
+296	uwb: [android.uwb.IUwbAdapter]
+297	vcn_management: [android.net.vcn.IVcnManagementService]
+298	vendor.perfservice: [com.qualcomm.qti.IPerfManager]
+299	vendor.qti.ImsRtpService.IRTPService/ImsRtpService: []
+300	vendor.qti.data.factoryservice.IFactory/default: []
+301	vendor.qti.data.ntn.IQmsSatelliteService/default: []
+302	vendor.qti.data.qmsservice.IQmsService: []
+303	vendor.qti.diaghal.Idiag/default: []
+304	vendor.qti.gnss.ILocAidlGnss/default: []
+305	vendor.qti.hardware.ListenSoundModelAidl.IListenSoundModel/default: []
+306	vendor.qti.hardware.agm.IAGM/default: []
+307	vendor.qti.hardware.agm.ICodecIpc/default: []
+308	vendor.qti.hardware.aonutility.IAONUtility/default: []
+309	vendor.qti.hardware.bluetooth.btavsprovider.IBtAVsProvider/default: []
+310	vendor.qti.hardware.bluetooth.gatt.IBluetoothGatt/default: []
+311	vendor.qti.hardware.bluetooth_sar.IBluetoothSar/default: []
+312	vendor.qti.hardware.bttpi.IBtTpi/default: []
+313	vendor.qti.hardware.cacertaidlservice.IService/default: [vendor.qti.hardware.cacertaidlservice.IService]
+314	vendor.qti.hardware.data.connectionaidl.IDataConnection/slot1: [vendor.qti.hardware.data.connectionaidl.IDataConnection]
+315	vendor.qti.hardware.data.connectionfactory.IFactory/slot0: [vendor.qti.hardware.data.connectionfactory.IFactory]
+316	vendor.qti.hardware.data.iwlandata.IIWlan/slot1: [vendor.qti.hardware.data.iwlandata.IIWlan]
+317	vendor.qti.hardware.display.aiqe.IDisplayAiqe/default: [vendor.qti.hardware.display.aiqe.IDisplayAiqe]
+318	vendor.qti.hardware.display.config.IDisplayConfig/default: [vendor.qti.hardware.display.config.IDisplayConfig]
+319	vendor.qti.hardware.dsp.IDspService/default: [vendor.qti.hardware.dsp.IDspService]
+320	vendor.qti.hardware.mwqemadapteraidlservice.IMwqemAdapter/MwqemAdapter: []
+321	vendor.qti.hardware.pal.IPAL/default: []
+322	vendor.qti.hardware.perf2.IPerf/default: []
+323	vendor.qti.hardware.radio.am.IQcRilAudio/slot1: [vendor.qti.hardware.radio.am.IQcRilAudio]
+324	vendor.qti.hardware.radio.ims.IImsRadio/imsradio0: [vendor.qti.hardware.radio.ims.IImsRadio]
+325	vendor.qti.hardware.radio.internal.deviceinfo.IDeviceInfo/deviceinfo: [vendor.qti.hardware.radio.internal.deviceinfo.IDeviceInfo]
+326	vendor.qti.hardware.radio.lpa.IUimLpa/UimLpa0: [vendor.qti.hardware.radio.lpa.IUimLpa]
+327	vendor.qti.hardware.radio.qcrilhook.IQtiOemHook/oemhook0: [vendor.qti.hardware.radio.qcrilhook.IQtiOemHook]
+328	vendor.qti.hardware.radio.qtiradio.IQtiRadioStable/slot1: [vendor.qti.hardware.radio.qtiradio.IQtiRadio]
+329	vendor.qti.hardware.radio.qtiradioconfig.IQtiRadioConfig/default: [vendor.qti.hardware.radio.qtiradioconfig.IQtiRadioConfig]
+330	vendor.qti.hardware.radio.uim.IUim/Uim0: [vendor.qti.hardware.radio.uim.IUim]
+331	vendor.qti.hardware.radio.uim_remote_client.IUimRemoteServiceClient/uimRemoteClient0: [vendor.qti.hardware.radio.uim_remote_client.IUimRemoteServiceClient]
+332	vendor.qti.hardware.radio.uim_remote_server.IUimRemoteServiceServer/uimRemoteServer0: [vendor.qti.hardware.radio.uim_remote_server.IUimRemoteServiceServer]
+333	vendor.qti.hardware.sidekickmetrics.ISidekickMetrics/default: []
+334	vendor.qti.hardware.smcloader.ISMCLoader/default: []
+335	vendor.qti.hardware.uxoffload.IUXOffload/default: []
+336	vendor.qti.hardware.watchorientation.IWatchOrientation/default: []
+337	vendor.qti.ims.factoryaidlservice.IImsFactory/default: []
+338	vendor.qti.memory.pasrmanager.IPasrManager/default: []
+339	vendor.qti.offloadservice: [com.qualcomm.qti.offload.aidl.IOffloadManager]
+340	vendor.qti.qesdsys.IQesdSys/default: [vendor.qti.qesdsys.IQesdSys]
+341	vendor.qti.suspendservice: [com.qualcomm.qti.suspend.aidl.ISuspendManager]
+342	vibrator_manager: [android.os.IVibratorManagerService]
+343	virtualdevice: [android.companion.virtual.IVirtualDeviceManager]
+344	virtualdevice_native: [android.companion.virtualnative.IVirtualDeviceManagerNative]
+345	voiceinteraction: [com.android.internal.app.IVoiceInteractionManagerService]
+346	vold: []
+347	vpn_management: [android.net.IVpnManager]
+348	wallpaper: [android.app.IWallpaperManager]
+349	wearable_sensing: [android.app.wearable.IWearableSensingManager]
+350	webviewupdate: [android.webkit.IWebViewUpdateService]
+351	wifi: [android.net.wifi.IWifiManager]
+352	wifiaware: [android.net.wifi.aware.IWifiAwareManager]
+353	wifinl80211: []
+354	wifip2p: [android.net.wifi.p2p.IWifiP2pManager]
+355	wifiscanner: [android.net.wifi.IWifiScanner]
+356	window: [android.view.IWindowManager]

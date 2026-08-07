@@ -142,6 +142,9 @@ class Rb3FeatureEvent(BaseModel):
 
     # Raw-ish environmental signals (shared/schemas/rb3_context_frame.schema.json)
     ambient_lux: float = Field(default=0.0, ge=0.0, alias="ambientLux")
+    ambient_brightness: float | None = Field(
+        default=None, ge=0.0, le=1.0, alias="ambientBrightness"
+    )
     motion_load: float = Field(default=0.0, ge=0.0, le=1.0, alias="motionLoad")
     presence_detected: bool = Field(default=False, alias="presenceDetected")
 

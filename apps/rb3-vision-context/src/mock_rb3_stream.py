@@ -403,9 +403,11 @@ class MockRb3Stream:
                 )
 
                 send_start = datetime.now(timezone.utc)
-                await self._transport.send_feature_event(event)
+                acknowledged = await self._transport.send_feature_event(event)
                 send_latency_ms = int((datetime.now(timezone.utc) - send_start).total_seconds() * 1000)
                 self._metrics.record_event_latency(send_latency_ms)
+                if acknowledged:
+                    self._metrics.record_event_acked()
 
                 if tick_count - last_heartbeat_tick >= heartbeat_interval:
                     await self._transport.send_heartbeat(

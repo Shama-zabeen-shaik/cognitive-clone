@@ -1,50 +1,57 @@
 # Dashboard
 
-React + TypeScript + Vite operator dashboard for the Windows control surface,
-at [`apps/windows-control-surface/`](../apps/windows-control-surface/) (source
-under `src/`). Talks to the FastAPI backend
-(`apps/windows-control-surface/backend/`) over REST + `WS /api/v1/live`.
+The Windows control surface is the single Seventh Sense dashboard. RB3, watch,
+phone, Arduino, models, and privacy evidence are integrated into this surface;
+there is no separate RB3 dashboard.
 
-## Launch
+## Live experience
+
+The `/` route presents the Cognitive Clone as a coordinated device
+constellation. It shows:
+
+- the current orchestration phase from observation through recovery;
+- cognitive-load proxy and explicitly contextual confidence;
+- live/stale/offline status and contribution for every device;
+- evidence statements grounded in currently present features;
+- a confidence breakdown that reacts to freshness and baseline maturity;
+- a user-consented support control synchronized across available surfaces;
+- actual local inference latency and the raw-frame retention boundary;
+- a Monday-Friday view with visible `live`, `research`, and `pending`
+  provenance.
+
+No device is treated as the permanent first trigger. Support is automatically
+recommended only after cross-modal confirmation; deliberate user support is
+always available.
+
+## Routes
+
+| Route | Purpose |
+|---|---|
+| `/` | Unified Cognitive Clone live experience |
+| `/signals` | Auditable synchronized signal and model-input explorer |
+| `/interventions` | Support outcomes and user feedback |
+| `/system` | Runtime/device health and model status |
+| `/watch` | Watch-specific diagnostics |
+| `/rb3` | RB3-specific diagnostics and privacy controls |
+| `/privacy` | Claims, retention, and limitations |
+| `/training` | Research model training and evaluation |
+| `/registry` | Versioned model registry and activation |
+
+## Launch and validation
 
 ```powershell
 cd apps/windows-control-surface
 npm install
 npm run dev
-```
 
-Opens on `http://localhost:5173`; `vite.config.ts` proxies `/api/*` to the
-backend on `http://127.0.0.1:8420` (start the backend first — see the root
-[`README.md`](../README.md)).
-
-## Pages
-
-| Route | Page | Purpose |
-|---|---|---|
-| `/` | Live State | Current cognitive load/fatigue/focus/urgency scores, state label, top contributing factors, 15-minute trend, simulation controls |
-| `/signals` | Signal Explorer | Synchronized raw signal trends, filterable by device/signal/time range |
-| `/training` | ML Training | Dataset/adapter/target/algorithm/split selection, validation summary, training run status + logs, model comparison table, confusion matrix, feature importance |
-| `/registry` | Model Registry | All registered models with metrics, schema version, dataset fingerprint; activate any model |
-| `/interventions` | Intervention Outcomes | Logged interventions with accept/dismiss + helpful/not-helpful feedback, pre/post scores, recovery duration |
-| `/system` | System & Device Status | Backend/DB/WebSocket status, active models per target, device connection states, runtime inference-backend diagnostics |
-| `/privacy` | Privacy & Limitations | Static disclaimers mirroring `docs/privacy-and-limitations.md` |
-
-## Real-time updates
-
-`src/hooks/useWebSocket.ts` connects to `WS /api/v1/live` and auto-reconnects.
-Messages are `{"topic": "...", "payload": {...}, "sent_at": "..."}` envelopes;
-the Live State page listens for `dashboard.state` and `intervention.dispatch`.
-
-## Source-mode badge
-
-Every page that renders live/recorded/simulated data shows a
-`SourceModeBadge` (`src/components/SourceModeBadge.tsx`) — simulated data is
-always visibly labeled "SIMULATED DATA", never presented as real.
-
-## Build / typecheck
-
-```powershell
-npm run typecheck
-npm run build
+# Before committing a dashboard change
 npm run lint
+npm run build
 ```
+
+Vite serves `http://127.0.0.1:5173` and proxies `/api` to the local FastAPI
+backend at `http://127.0.0.1:8420`. Live WebSocket messages use the envelope
+`{"topic":"...","payload":{...},"sent_at":"..."}`.
+
+All simulated or benchmark data remains visibly labeled and cannot silently
+masquerade as live personal data.

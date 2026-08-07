@@ -44,6 +44,11 @@ class Settings(BaseSettings):
     # on machines without Bluetooth hardware.
     bluetooth_enabled: bool = False
 
+    # Arduino UNO Q command endpoint. This is a LAN-local, non-cloud path
+    # exposed by the board app for synchronized ambient support.
+    arduino_command_url: str = "http://192.168.1.254:8765/command"
+    arduino_command_token: str | None = None
+
 
 _settings: Settings | None = None
 

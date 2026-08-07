@@ -122,6 +122,57 @@ class TestWatchRegistration:
             await channel.handle_registration(ws, reg)
         assert channel._source_mode == "simulated"
 
+    @pytest.mark.asyncio
+    async def test_legacy_watch_cannot_replace_commercial_watch(self):
+        channel = _make_channel()
+        galaxy_socket = AsyncMock()
+        legacy_socket = AsyncMock()
+        galaxy = WatchRegistration(
+            device_id="watch-galaxy-7",
+            device_name="Samsung SM-L310",
+            transport_mode=WatchTransportMode.direct_backend,
+            pairing_token=WATCH_MOCK_PAIRING_TOKEN,
+        )
+        legacy = WatchRegistration(
+            device_id="wrd6100-poc",
+            device_name="WRD6100",
+            transport_mode=WatchTransportMode.direct_backend,
+            pairing_token=WATCH_MOCK_PAIRING_TOKEN,
+        )
+        with patch("app.services.watch_channel.hub") as mock_hub:
+            mock_hub.broadcast = AsyncMock()
+            assert (await channel.handle_registration(galaxy_socket, galaxy)).accepted is True
+            fallback_ack = await channel.handle_registration(legacy_socket, legacy)
+        assert fallback_ack.accepted is False
+        assert fallback_ack.reason == "higher_priority_watch_active"
+        assert channel._device_id == "watch-galaxy-7"
+        legacy_socket.close.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_commercial_watch_replaces_legacy_watch(self):
+        channel = _make_channel()
+        legacy_socket = AsyncMock()
+        galaxy_socket = AsyncMock()
+        legacy = WatchRegistration(
+            device_id="wrd6100-poc",
+            device_name="WRD6100",
+            transport_mode=WatchTransportMode.direct_backend,
+            pairing_token=WATCH_MOCK_PAIRING_TOKEN,
+        )
+        galaxy = WatchRegistration(
+            device_id="watch-galaxy-7",
+            device_name="Samsung SM-L310",
+            transport_mode=WatchTransportMode.direct_backend,
+            pairing_token=WATCH_MOCK_PAIRING_TOKEN,
+        )
+        with patch("app.services.watch_channel.hub") as mock_hub:
+            mock_hub.broadcast = AsyncMock()
+            await channel.handle_registration(legacy_socket, legacy)
+            replacement_ack = await channel.handle_registration(galaxy_socket, galaxy)
+        assert replacement_ack.accepted is True
+        assert channel._device_id == "watch-galaxy-7"
+        legacy_socket.close.assert_awaited_once()
+
 
 class TestFeatureEventIngestion:
     @pytest.fixture

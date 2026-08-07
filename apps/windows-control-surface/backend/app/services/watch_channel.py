@@ -49,6 +49,23 @@ _RECENT_EVENT_IDS_MAXLEN = 500
 _DEFAULT_COMMAND_EXPIRY_SECONDS = 120
 
 
+def _registration_priority(registration: WatchRegistration) -> int:
+    """Prefer the commercial wearable over legacy POC and mock clients.
+
+    The current protocol exposes one primary watch to orchestration. A lower
+    priority reconnect must not silently steal that channel from the user's
+    Galaxy Watch while a support moment is in progress.
+    """
+    device_id = registration.device_id.lower()
+    if registration.transport_mode in (WatchTransportMode.mock, WatchTransportMode.stub):
+        return 0
+    if device_id.startswith("watch-"):
+        return 30
+    if device_id.startswith("wrd6100-"):
+        return 10
+    return 20
+
+
 def _get_watch_pairing_token() -> str:
     """Accept the well-known mock/relay token. For real hardware, this would
     be a per-process secret like the phone's pairing token."""
@@ -102,6 +119,23 @@ class WatchDeviceChannel:
                 registration.device_id,
             )
             return WatchRegistrationAck(accepted=False, reason="invalid_pairing_token")
+
+        if self.connected and self._device_id is not None and self._socket is not ws:
+            current_priority = 30 if self._device_id.lower().startswith("watch-") else (
+                10 if self._device_id.lower().startswith("wrd6100-") else 20
+            )
+            incoming_priority = _registration_priority(registration)
+            if incoming_priority < current_priority:
+                logger.info(
+                    "Watch registration held as fallback: device_id=%s active_device_id=%s",
+                    registration.device_id,
+                    self._device_id,
+                )
+                return WatchRegistrationAck(
+                    accepted=False,
+                    reason="higher_priority_watch_active",
+                )
+            await self._socket.close(code=4001, reason="primary watch replaced")
 
         self._socket = ws
         self._device_id = registration.device_id

@@ -59,6 +59,10 @@ models/scoring-engine/artifacts/*
 models/scoring-engine/reports/*
 !models/scoring-engine/reports/.gitkeep
 apps/windows-control-surface/backend/var/
+apps/rb3-vision-context/.runtime/
+.tools/
+android/.android-codex/
+android/.gradle-codex*/
 *.db
 *.sqlite
 *.sqlite3

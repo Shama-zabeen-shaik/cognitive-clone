@@ -4,12 +4,9 @@ Implements the capability model required by the prompt:
 - verified_available / verified_unavailable / permission_denied /
   temporarily_unavailable / unsupported / unknown / simulated
 
-The RB3 Gen 2 Vision Kit has no verified camera/vision-pipeline SDK binding
-in this repository (no camera device path, no QIM/QNN SDK invocation, no
-NPU execution has been verified against actual hardware or installed
-tooling). All capabilities are therefore reported as 'simulated' in mock
-mode and 'unknown' in the real-hardware stub. No capability is inferred
-from the device model name alone.
+Mock mode remains explicitly simulated and the legacy real-hardware stub
+remains unknown. The USB ADB live profile contains only capabilities measured
+on the attached RB3 Gen 2; no capability is inferred from the model name.
 
 Real hardware bindings must be added only after the required tool, SDK, API
 or transport is verified through files available in the repository, supplied
@@ -91,6 +88,61 @@ REAL_HARDWARE_CAPABILITIES: list[Rb3Capability] = [
         notes="Real RB3 Gen 2 Vision Kit access is not configured until verified tooling is available.",
     )
     for cap in MOCK_CAPABILITIES
+]
+
+
+ADB_LIVE_CAPABILITIES: list[Rb3Capability] = [
+    Rb3Capability(
+        name=Rb3CapabilityName.camera_frame_capture.value,
+        state=Rb3CapabilityState.verified_available,
+        notes="Verified on RB3 Gen 2 camera 0 via qtiqmmfsrc on Qualcomm Linux 1.8.",
+    ),
+    Rb3Capability(
+        name=Rb3CapabilityName.ambient_light_estimation.value,
+        state=Rb3CapabilityState.temporarily_unavailable,
+        notes=(
+            "Live uncalibrated ambient_brightness index is available; physical lux "
+            "requires calibration and is not claimed."
+        ),
+    ),
+    Rb3Capability(
+        name=Rb3CapabilityName.motion_load_estimation.value,
+        state=Rb3CapabilityState.verified_available,
+        notes="Derived on-device from successive 16x9 luma fingerprints.",
+    ),
+    Rb3Capability(
+        name=Rb3CapabilityName.presence_detection.value,
+        state=Rb3CapabilityState.verified_available,
+        notes=(
+            "Verified on camera 0: HRNetPose produced 17 keypoints at "
+            "0.66-0.70 mean confidence for a person in view."
+        ),
+    ),
+    Rb3Capability(
+        name=Rb3CapabilityName.posture_proxy_estimation.value,
+        state=Rb3CapabilityState.verified_available,
+        notes="Coarse on-device HRNet shoulder/hip/head geometry; a wellness posture-deviation proxy, not an ergonomic diagnosis.",
+    ),
+    Rb3Capability(
+        name=Rb3CapabilityName.on_device_frame_discard.value,
+        state=Rb3CapabilityState.verified_available,
+        notes="Verified capture/derive/unmap invariant on the physical RB3.",
+    ),
+    Rb3Capability(
+        name=Rb3CapabilityName.npu_inference.value,
+        state=Rb3CapabilityState.verified_available,
+        notes="Qualcomm HRNetPose w8a8 executed through QNN TFLite HTP delegate.",
+    ),
+    Rb3Capability(
+        name=Rb3CapabilityName.background_capture.value,
+        state=Rb3CapabilityState.verified_available,
+        notes="Persistent systemd service with automatic restart and scalar-only output.",
+    ),
+    Rb3Capability(
+        name=Rb3CapabilityName.direct_wifi.value,
+        state=Rb3CapabilityState.verified_available,
+        notes="RB3 connects directly over Wi-Fi to the laptop backend; USB is not used for live feature transport.",
+    ),
 ]
 
 

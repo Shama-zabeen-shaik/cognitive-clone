@@ -314,7 +314,7 @@ fields:
     min: 0
     max: 200
     aggregatable: true
-    description: Mean measured screen distance within the window.
+    description: Mean uncalibrated proximity estimate within the window, converted from millimetres. Not a calibrated screen-distance measurement.
 
   - name: screen_distance_min_cm
     group: arduino
@@ -325,7 +325,7 @@ fields:
     min: 0
     max: 200
     aggregatable: true
-    description: Minimum measured screen distance within the window.
+    description: Minimum uncalibrated proximity estimate within the window, converted from millimetres. Not a calibrated screen-distance measurement.
 
   - name: too_close_ratio
     group: arduino
@@ -336,7 +336,7 @@ fields:
     min: 0
     max: 1
     aggregatable: true
-    description: Fraction of the window spent closer than the too-close threshold.
+    description: Fraction of uncalibrated proximity estimates below the configured reference threshold; not ergonomic guidance.
 
   - name: ambient_temperature_mean_c
     group: arduino
@@ -348,6 +348,17 @@ fields:
     max: 50
     aggregatable: true
     description: Mean ambient temperature reading within the window.
+
+  - name: ambient_humidity_mean_percent
+    group: arduino
+    dtype: float
+    unit: percent_relative_humidity
+    role: input
+    availability: optional
+    min: 0
+    max: 100
+    aggregatable: true
+    description: Mean relative humidity around the immediate workspace.
 
   - name: knob_self_report
     group: arduino

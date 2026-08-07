@@ -1,55 +1,58 @@
 # RB3 Gen 2 Vision Kit Hardware Notes
 
-**Status: No real hardware binding is implemented or claimed.**
+**Status: physical USB ADB live path verified on 2026-08-06.**
 
-Real RB3 access is not configured until verified tooling is available. No
-camera device path, no QIM/QNN SDK invocation, and no NPU execution have
-been verified against actual device documentation, installed tooling, or
-files present in this repository. All capabilities below are reported as
-`unknown` in real-hardware mode and `simulated` in mock mode. No capability
-is inferred from the device model name alone.
+Target identity:
 
-## Capability Table
+- ADB serial: `eb38449`
+- Device tree: `Qualcomm Technologies, Inc. Robotics RB3gen2 addons vision mezz platform`
+- OS: `Qualcomm Linux 1.8-ver.1.0`
+- Camera source: GStreamer `qtiqmmfsrc`, camera 0
+- ML runtime: `qtimltflite` with the external QNN HTP delegate
 
-| Capability | Verification method | Available | Unavailable | Unknown | Permission required | Live implementation status | Fallback |
-|---|---|---|---|---|---|---|---|
-| camera_frame_capture | Device inspection / SDK docs | — | — | ✓ | — | Not implemented | Mock: synthetic scalar signal (never pixels) |
-| ambient_light_estimation | Device inspection / SDK docs | — | — | ✓ | — | Not implemented | Mock: simulated lux value |
-| motion_load_estimation | Device inspection / SDK docs | — | — | ✓ | — | Not implemented | Mock: simulated motion load |
-| presence_detection | Device inspection / SDK docs | — | — | ✓ | — | Not implemented | Mock: simulated presence ratio |
-| posture_proxy_estimation | Device inspection / SDK docs | — | — | ✓ | — | Not implemented | Mock: simulated posture-proxy score |
-| npu_inference | QIM/QNN SDK verification | — | — | ✓ | — | Not implemented | None — no NPU inference is claimed |
-| background_capture | Device inspection / SDK docs | — | — | ✓ | — | Not implemented | None |
-| direct_wifi | Device inspection / SDK docs | — | — | ✓ | — | Not implemented | None |
-| on_device_frame_discard | Architectural invariant (frame_pipeline.py) | ✓ (in mock) | — | — | — | Implemented in mock pipeline | Enforced by FramePipeline.process() |
+## Verified capabilities
 
-## Legend
+| Capability | State | Physical verification |
+|---|---|---|
+| camera_frame_capture | verified_available | Camera 0 produced 1280x720 NV12 samples through `qtiqmmfsrc` |
+| ambient_light_estimation | temporarily_unavailable | A live uncalibrated 0-1 brightness index is produced; physical lux is not claimed |
+| motion_load_estimation | verified_available | Derived from successive 16x9 luma fingerprints on-device |
+| presence_detection | verified_available | HRNetPose returned 17 keypoints at 0.66-0.70 mean confidence for a person in view |
+| posture_proxy_estimation | temporarily_unavailable | Pose is available, but slouch/head-forward calibration is pending |
+| npu_inference | verified_available | HRNetPose w8a8 ran through the QNN TFLite HTP delegate |
+| on_device_frame_discard | verified_available | Five-event live run measured 5 captured / 5 discarded; invariant held |
+| background_capture | unknown | Foreground agent works; no persistent service is installed |
+| direct_wifi | verified_unavailable | Only loopback was exposed during validation; USB ADB is the active transport |
 
-- **Verified on real hardware**: Not applicable — no real hardware binding exists.
-- **Verified in simulator**: All mock capabilities are exercised by the mock stream and its tests.
-- **Implemented but unverified**: Not applicable.
-- **Unsupported**: Not determined — requires device inspection.
-- **Not attempted**: All real hardware bindings (camera device path, QIM/QNN SDK, NPU execution).
+## Runtime assets
 
-## To implement real hardware support
+The ignored `apps/rb3-vision-context/.runtime/` directory contains the
+Qualcomm manifest-pinned HRNetPose files deployed by `run-rb3-live.ps1`:
 
-1. Obtain verified SDK/API documentation for the RB3 Gen 2 Vision Kit
-   camera device path, vision-pipeline SDK, and NPU inference bindings.
-2. Verify each capability against actual device inspection and installed
-   tooling — never infer availability from the device model name alone.
-3. Update `src/capabilities.py` to reflect verified states.
-4. Replace `RealRb3AdapterStub` with a real implementation that:
-   - Uses only verified APIs
-   - Preserves the capture -> derive -> discard invariant in
-     `frame_pipeline.py` — no raw frame may ever be stored or transmitted
-   - Reports capabilities as `verified_available` only after actual
-     verification
-5. Update `docs/rb3-real-device-validation.md` with verification results.
-6. Update this table.
+| File | SHA-256 |
+|---|---|
+| `hrnet_pose_quantized.tflite` | `2FC8BD84D013B50280635F90541CA8B4CFEB4638E20A4F49235740F8C31E1C25` |
+| `hrnet_pose.json` | `49749FD4E40D97BAE7CA50DDDE7D363D99EFE458F49EAA4A2D778ABA5BFFA8DC` |
+| `hrnet_settings.json` | `B486CBBF68CC42B8DCA33E27A9988C7938B01D086AC2DF690B879670D845CBF4` |
 
-## Privacy architecture constraint on any future real implementation
+Model source: Qualcomm HRNetPose, pinned by the image's installed sample
+manifest to commit `dbfe1866bd2dbfb9eecb32e54b8fcdc23d77098b`.
 
-Any real hardware adapter MUST preserve the frame_pipeline.py invariant:
-`frames_captured == frames_discarded` at all times, and MUST NOT introduce
-any code path that stores, logs, or transmits a raw frame or image buffer.
-See `docs/privacy-model.md`.
+## Run
+
+```powershell
+.\scripts\check-rb3-readiness.ps1 -AdbSerial eb38449
+.\scripts\run-rb3-live.ps1 -Serial eb38449
+```
+
+Camera output is warmed up before publication. The device agent retains only
+a coarse 16x9 luma fingerprint between frames and reduces pose metadata to
+counts/confidence. Pixel buffers and keypoint coordinates never cross ADB.
+
+## Remaining work
+
+- Calibrate posture proxies against a documented neutral baseline.
+- Calibrate brightness to lux only if a suitable reference procedure is added.
+- Implement and verify pause/resume/recalibrate command acknowledgements for
+  the physical adapter.
+- Package the foreground agent as an opt-in persistent service if required.

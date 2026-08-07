@@ -32,6 +32,7 @@ try:
     from .models import (
         RB3_MOCK_PAIRING_TOKEN,
         Rb3CommandAck,
+        Rb3Capability,
         Rb3ControlCommand,
         Rb3FeatureEvent,
         Rb3Heartbeat,
@@ -44,6 +45,7 @@ except ImportError:
     from models import (  # type: ignore[no-redef]
         RB3_MOCK_PAIRING_TOKEN,
         Rb3CommandAck,
+        Rb3Capability,
         Rb3ControlCommand,
         Rb3FeatureEvent,
         Rb3Heartbeat,
@@ -133,6 +135,7 @@ class DirectBackendRb3Transport(Rb3Transport):
         transport_mode: Rb3TransportMode = Rb3TransportMode.mock,
         command_callback: Callable[[Rb3ControlCommand], None] | None = None,
         offline_queue: OfflineQueue | None = None,
+        capabilities: list[Rb3Capability] | None = None,
     ) -> None:
         self._device_id = device_id
         self._device_name = device_name
@@ -141,12 +144,14 @@ class DirectBackendRb3Transport(Rb3Transport):
         self._transport_mode = transport_mode
         self._command_callback = command_callback
         self._queue = offline_queue or OfflineQueue()
+        self._capabilities = capabilities
 
         self._ws: Any = None
         self._session_id: str | None = None
         self._session_token: str | None = None
         self._connected: bool = False
         self._recv_task: asyncio.Task | None = None
+        self._pending_feature_acks: dict[str, asyncio.Future[dict[str, Any]]] = {}
 
     @property
     def connected(self) -> bool:
@@ -187,7 +192,7 @@ class DirectBackendRb3Transport(Rb3Transport):
             device_name=self._device_name,
             transport_mode=self._transport_mode,
             pairing_token=self._pairing_token,
-            capabilities=MOCK_CAPABILITIES,
+            capabilities=self._capabilities or MOCK_CAPABILITIES,
         )
         try:
             await self._ws.send(reg.model_dump_json(by_alias=True))
@@ -219,7 +224,12 @@ class DirectBackendRb3Transport(Rb3Transport):
         return True
 
     async def _receive_loop(self) -> None:
-        """Receive control commands from the backend."""
+        """Receive commands and feature acknowledgements from the backend.
+
+        This is the only coroutine that reads from the WebSocket. The
+        ``websockets`` client rejects concurrent ``recv()`` calls, so senders
+        register a future here and wait for this loop to resolve it.
+        """
         try:
             async for raw in self._ws:
                 try:
@@ -228,12 +238,47 @@ class DirectBackendRb3Transport(Rb3Transport):
                         cmd = Rb3ControlCommand.model_validate(msg)
                         if self._command_callback:
                             self._command_callback(cmd)
+                    elif msg.get("type") == "rb3_feature_ack":
+                        event_id = msg.get("eventId")
+                        pending = self._pending_feature_acks.get(event_id)
+                        if pending is not None and not pending.done():
+                            pending.set_result(msg)
                 except Exception as exc:
                     logger.warning("RB3 transport: error processing inbound frame: %s", exc)
         except Exception:
             pass
         finally:
             self._connected = False
+            self._fail_pending_feature_acks(
+                ConnectionError("RB3 WebSocket closed before feature acknowledgement")
+            )
+
+    def _fail_pending_feature_acks(self, exc: Exception) -> None:
+        for pending in self._pending_feature_acks.values():
+            if not pending.done():
+                pending.set_exception(exc)
+        self._pending_feature_acks.clear()
+
+    async def _send_and_wait_for_feature_ack(
+        self,
+        event_id: str,
+        payload: str,
+        timeout_seconds: float = 5.0,
+    ) -> dict[str, Any]:
+        if self._ws is None:
+            raise ConnectionError("RB3 WebSocket is not connected")
+
+        pending: asyncio.Future[dict[str, Any]] = (
+            asyncio.get_running_loop().create_future()
+        )
+        self._pending_feature_acks[event_id] = pending
+        try:
+            await self._ws.send(payload)
+            return await asyncio.wait_for(pending, timeout=timeout_seconds)
+        finally:
+            self._pending_feature_acks.pop(event_id, None)
+            if not pending.done():
+                pending.cancel()
 
     async def send_feature_event(self, event: Rb3FeatureEvent) -> bool:
         """Send a feature event. Queues offline if not connected."""
@@ -244,10 +289,11 @@ class DirectBackendRb3Transport(Rb3Transport):
             return False
 
         try:
-            await self._ws.send(event.model_dump_json(by_alias=True))
+            msg = await self._send_and_wait_for_feature_ack(
+                event.event_id,
+                event.model_dump_json(by_alias=True),
+            )
             self._queue.mark_sent(event.event_id)
-            raw = await asyncio.wait_for(self._ws.recv(), timeout=5.0)
-            msg = json.loads(raw)
             if msg.get("status") in ("accepted", "duplicate"):
                 self._queue.mark_acked(event.event_id)
                 return True
@@ -293,10 +339,11 @@ class DirectBackendRb3Transport(Rb3Transport):
             payload["sessionId"] = self._session_id
             payload["sessionToken"] = self._session_token
             try:
-                await self._ws.send(json.dumps(payload))
+                msg = await self._send_and_wait_for_feature_ack(
+                    entry.event_id,
+                    json.dumps(payload),
+                )
                 self._queue.mark_sent(entry.event_id)
-                raw = await asyncio.wait_for(self._ws.recv(), timeout=5.0)
-                msg = json.loads(raw)
                 if msg.get("status") in ("accepted", "duplicate"):
                     self._queue.mark_acked(entry.event_id)
             except Exception as exc:
@@ -305,6 +352,7 @@ class DirectBackendRb3Transport(Rb3Transport):
 
     async def disconnect(self) -> None:
         self._connected = False
+        self._fail_pending_feature_acks(ConnectionError("RB3 transport disconnected"))
         if self._recv_task:
             self._recv_task.cancel()
             self._recv_task = None

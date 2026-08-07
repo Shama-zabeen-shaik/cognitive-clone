@@ -89,6 +89,32 @@ DUAL_AGGREGATE_FIELDS: dict[str, dict[str, str]] = {
 }
 
 
+# Device transports keep their hardware-facing names and units for auditability.
+# The live fusion layer also mirrors those samples into the canonical feature
+# contract used by training and the product UI. Keeping both representations
+# lets the evidence view show exactly what arrived without forcing models to
+# understand every device-specific protocol.
+CANONICAL_SIGNAL_ALIASES: dict[str, tuple[str, float]] = {
+    "distance.mm": ("screen_distance_cm", 0.1),
+    "thermo.celsius": ("ambient_temperature_mean_c", 1.0),
+    "thermo.humidity": ("ambient_humidity_mean_percent", 1.0),
+    "knob.intensity": ("knob_self_report", 0.1),
+}
+
+# Environmental readings change slowly and are intentionally deadbanded on the
+# Arduino. A quiet room must not look like a missing sensor merely because the
+# value remained stable for more than one inference window. These samples are
+# held for a bounded period and their age is emitted alongside the value.
+HELD_SIGNAL_SECONDS: dict[str, int] = {
+    "thermo.celsius": 300,
+    "thermo.humidity": 300,
+    "ambient_temperature_mean_c": 300,
+    "ambient_humidity_mean_percent": 300,
+    "knob.intensity": 300,
+    "knob_self_report": 300,
+}
+
+
 @dataclass
 class WindowConfig:
     size_seconds: int = 60
@@ -106,9 +132,19 @@ class SignalWindowBuffer:
 
     config: WindowConfig = field(default_factory=WindowConfig)
     _buffers: dict[str, list[Sample]] = field(default_factory=dict)
+    _last_samples: dict[str, Sample] = field(default_factory=dict)
 
     def ingest(self, signal_type: str, timestamp: datetime, value: float) -> None:
-        self._buffers.setdefault(signal_type, []).append(Sample(timestamp, value))
+        sample = Sample(timestamp, value)
+        self._buffers.setdefault(signal_type, []).append(sample)
+        self._last_samples[signal_type] = sample
+
+        alias = CANONICAL_SIGNAL_ALIASES.get(signal_type)
+        if alias is not None:
+            canonical_name, scale = alias
+            canonical_sample = Sample(timestamp, value * scale)
+            self._buffers.setdefault(canonical_name, []).append(canonical_sample)
+            self._last_samples[canonical_name] = canonical_sample
 
     def _prune(self, signal_type: str, now: datetime) -> None:
         cutoff = now.timestamp() - self.config.size_seconds
@@ -118,11 +154,22 @@ class SignalWindowBuffer:
         row: dict[str, float] = {}
         for signal_type in list(self._buffers.keys()):
             self._prune(signal_type, now)
-            agg = compute_aggregations(self._buffers[signal_type])
+            samples = self._buffers[signal_type]
+            age_seconds = None
+            if not samples and signal_type in HELD_SIGNAL_SECONDS:
+                last = self._last_samples.get(signal_type)
+                if last is not None:
+                    age_seconds = max(0.0, now.timestamp() - last.timestamp.timestamp())
+                    if age_seconds <= HELD_SIGNAL_SECONDS[signal_type]:
+                        samples = [last]
+
+            agg = compute_aggregations(samples)
             if signal_type in DUAL_AGGREGATE_FIELDS:
                 for agg_name, canonical_name in DUAL_AGGREGATE_FIELDS[signal_type].items():
                     row[canonical_name] = agg[agg_name]
             else:
                 row[signal_type] = agg["mean"]
             row[f"{signal_type}__missing_ratio"] = agg["missing_ratio"]
+            if age_seconds is not None and samples:
+                row[f"{signal_type}__age_seconds"] = age_seconds
         return row

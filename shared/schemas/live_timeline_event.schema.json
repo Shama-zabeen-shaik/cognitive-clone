@@ -1,0 +1,52 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://seventh-sense.local/schemas/live_timeline_event.schema.json",
+  "title": "LiveTimelineEvent",
+  "description": "A user-safe explanation of one verified step in the local multi-device story.",
+  "type": "object",
+  "properties": {
+    "event_id": { "type": "string" },
+    "timestamp": { "type": "string", "format": "date-time" },
+    "event_type": {
+      "type": "string",
+      "enum": [
+        "watch_shift_detected",
+        "rb3_context_received",
+        "arduino_workspace_received",
+        "laptop_context_fusion_complete",
+        "buddy_prompt_sent",
+        "phone_breathing_started",
+        "arduino_breathing_started",
+        "user_feedback_received",
+        "recovery_logged"
+      ]
+    },
+    "source": {
+      "type": "string",
+      "enum": ["watch", "rb3", "arduino", "phone", "laptop"]
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "normal",
+        "shift_noticed",
+        "gathering_context",
+        "support_recommended",
+        "waiting_acceptance",
+        "guided_breathing_active",
+        "ambient_only_active",
+        "recovery_complete"
+      ]
+    },
+    "title": { "type": "string" },
+    "detail": { "type": "string" },
+    "source_mode": {
+      "type": "string",
+      "enum": ["live", "recorded", "simulated"]
+    },
+    "latency_ms": { "type": ["number", "null"], "minimum": 0 },
+    "correlation_id": { "type": ["string", "null"] }
+  },
+  "required": ["event_id", "timestamp", "event_type", "source", "state", "title", "detail", "source_mode"],
+  "additionalProperties": false
+}

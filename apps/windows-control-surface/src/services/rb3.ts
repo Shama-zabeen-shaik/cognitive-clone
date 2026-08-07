@@ -1,6 +1,21 @@
 import { api } from "../api/client";
 import type { SignalHistoryPoint } from "../types/api";
 
+export interface Rb3DeviceState {
+  connected: boolean;
+  device_id: string | null;
+  session_id: string | null;
+  transport_mode: string | null;
+  capabilities: Array<{ name: string; state: string; notes?: string }>;
+  last_heartbeat: string | null;
+  last_feature_at: string | null;
+  last_sequence_number: number | null;
+  queue_size_reported: number | null;
+  capture_paused: boolean;
+  baseline_maturity: number | null;
+  source_mode: string;
+}
+
 export interface Rb3CommandDispatchResponse {
   command_id: string;
   control_type: string;
@@ -17,7 +32,7 @@ export interface Rb3CommandStatus {
 }
 
 export const rb3Service = {
-  state: () => api.get<Record<string, unknown>>("/devices/rb3/state"),
+  state: () => api.get<Rb3DeviceState>("/devices/rb3/state"),
 
   dispatchCommand: (controlType: string, extra?: Record<string, unknown>) =>
     api.post<Rb3CommandDispatchResponse>("/devices/rb3/commands", {

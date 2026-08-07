@@ -70,7 +70,14 @@ def prepare_xy(
     else:
         candidate_fields = schema.default_training_inputs()
 
-    feature_names = [f.name for f in candidate_fields if f.name in labeled.columns]
+    # All-null columns carry no information and older sklearn versions drop
+    # them inside SimpleImputer, which can make the registered feature list
+    # disagree with the estimator's actual input width. Exclude them before
+    # fitting and preserve only genuinely observed modalities in provenance.
+    feature_names = [
+        f.name for f in candidate_fields
+        if f.name in labeled.columns and labeled[f.name].notna().any()
+    ]
 
     bool_map = {True: 1.0, False: 0.0, "True": 1.0, "False": 0.0, "true": 1.0, "false": 0.0}
     X = labeled[feature_names].copy()

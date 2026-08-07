@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.SeventhSenseWatch" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:navigationBarColor">#060A10</item>
+        <item name="android:statusBarColor">#060A10</item>
+        <item name="android:colorAccent">#8EF0D1</item>
+        <item name="android:windowBackground">#060A10</item>
+    </style>
+</resources>

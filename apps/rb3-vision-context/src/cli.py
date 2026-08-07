@@ -87,9 +87,33 @@ async def _run_scenario(
         print(json.dumps(metrics, indent=2))
 
 
+async def _run_live(args: argparse.Namespace) -> None:
+    from .real_rb3_adapter import AdbRb3LiveAdapter
+
+    print("\n[LIVE] Starting RB3 Gen 2 USB ADB adapter")
+    print(f"  Serial: {args.serial}")
+    print(f"  Backend: {args.backend_url}")
+    print("  Privacy: frames and pose coordinates remain on-device")
+    print("  Output: scalar derived features only\n")
+
+    adapter = AdbRb3LiveAdapter(
+        serial=args.serial,
+        backend_url=args.backend_url,
+        device_id=args.device_id,
+        adb_path=args.adb_path,
+        camera=args.camera,
+        interval_seconds=args.interval,
+        max_events=args.max_events,
+        pose_enabled=not args.no_pose,
+    )
+    summary = await adapter.run()
+    print("\n[LIVE] RB3 run summary:")
+    print(json.dumps(summary, indent=2))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Seventh Sense — RB3 Gen 2 Vision Kit ingestion CLI (simulated)"
+        description="Seventh Sense — RB3 Gen 2 Vision Kit ingestion CLI"
     )
     subparsers = parser.add_subparsers(dest="command")
 
@@ -116,6 +140,21 @@ def main() -> None:
         help="Random seed for deterministic output",
     )
 
+    live_parser = subparsers.add_parser(
+        "run-live", help="Run the physical RB3 Gen 2 over USB ADB"
+    )
+    live_parser.add_argument("--serial", required=True, help="ADB device serial")
+    live_parser.add_argument("--adb-path", default=None, help="Path to adb executable")
+    live_parser.add_argument(
+        "--backend-url",
+        default="ws://127.0.0.1:8420/api/v1/devices/rb3/ws",
+    )
+    live_parser.add_argument("--device-id", default="rb3gen2-live")
+    live_parser.add_argument("--camera", type=int, choices=(0, 1), default=0)
+    live_parser.add_argument("--interval", type=float, default=1.0)
+    live_parser.add_argument("--max-events", type=int, default=0)
+    live_parser.add_argument("--no-pose", action="store_true")
+
     subparsers.add_parser("list-scenarios", help="List available mock scenarios")
     subparsers.add_parser("check-readiness", help="Check real RB3 hardware readiness")
     subparsers.add_parser("reset", help="Reset RB3 demo state (clears metrics)")
@@ -137,6 +176,8 @@ def main() -> None:
                 seed=args.seed,
             )
         )
+    elif args.command == "run-live":
+        asyncio.run(_run_live(args))
     else:
         parser.print_help()
 

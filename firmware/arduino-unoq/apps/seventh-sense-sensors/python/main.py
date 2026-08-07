@@ -3,10 +3,9 @@
 # SPDX-License-Identifier: MPL-2.0
 #
 # Seventh Sense sensors - unified production firmware, board-side Python.
-# Sends the readiness handshake once the app loop is running, then receives
-# and logs the module inventory bitmask. Slice 2 adds Buttons and Knob event
-# logging. No forwarding beyond this board yet - Windows integration is a
-# separate, unresolved problem (B5), not part of this firmware.
+# Sends the readiness handshake, forwards bounded sensor events to the local
+# Windows fusion service, and accepts local output commands. RouterBridge calls
+# remain on the App loop thread; network handlers only enqueue work.
 
 from arduino.app_utils import *
 import queue
@@ -17,20 +16,42 @@ import uuid
 import datetime
 import urllib.request
 import urllib.error
+import os
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MODULE_NAMES = ["pixels", "buttons", "knob", "distance", "thermo", "buzzer"]
 BUTTON_NAMES = {0: "button.helpful", 1: "button.not_helpful"}
 
 inventory_queue = queue.Queue()
 event_queue = queue.Queue()
+command_queue = queue.Queue(maxsize=32)
 announced = False
 inventory_logged = False
+command_server_started = False
+command_poller_started = False
 
-# --- B5-A Step 3: production asynchronous forwarding ---
-# All six event types forwarded. Names/units unchanged from Step 2 - this
-# step is transport robustness only, not canonical-feature alignment.
-WINDOWS_SIGNALS_URL = "http://192.168.1.81:8420/api/v1/signals/batch"
-DEVICE_ID = "unoq-01"
+# Hardware-facing names/units stay stable here. The Windows fusion layer owns
+# canonical model-feature mirroring so raw provenance remains auditable.
+WINDOWS_SIGNALS_URL = os.getenv(
+    "SEVENTH_SENSE_SIGNALS_URL", "http://10.73.51.247:8420/api/v1/signals/batch"
+)
+DEVICE_ID = os.getenv("SEVENTH_SENSE_DEVICE_ID", "unoq-01")
+WINDOWS_COMMAND_POLL_URL = os.getenv(
+    "SEVENTH_SENSE_COMMAND_POLL_URL",
+    f"http://10.73.51.247:8420/api/v1/devices/arduino/commands/next?device_id={DEVICE_ID}",
+)
+COMMAND_SERVER_HOST = os.getenv("SEVENTH_SENSE_COMMAND_HOST", "0.0.0.0")
+COMMAND_SERVER_PORT = int(os.getenv("SEVENTH_SENSE_COMMAND_PORT", "8765"))
+COMMAND_TOKEN = os.getenv("SEVENTH_SENSE_COMMAND_TOKEN", "")
+
+PIXEL_STATES = {
+    "calm": 0,
+    "load_rising": 1,
+    "overload": 2,
+    "focus": 3,
+    "breathing": 4,
+    "off": 5,
+}
 
 FORWARD_QUEUE_MAXSIZE = 200
 FORWARD_BATCH_MAXSIZE = 25
@@ -43,6 +64,104 @@ forward_queue = queue.Queue(maxsize=FORWARD_QUEUE_MAXSIZE)
 forward_dropped_lock = threading.Lock()
 forward_dropped_count = 0
 forwarder_started = False
+
+
+def normalize_command(command, value):
+    """Validate both LAN-pushed and backend-polled commands identically."""
+    command = str(command or "")
+    if command == "pixels_state":
+        if isinstance(value, str):
+            value = PIXEL_STATES.get(value.lower())
+        if not isinstance(value, int) or value not in PIXEL_STATES.values():
+            raise ValueError("invalid pixels_state value")
+    elif command in {"buzzer_once", "outputs_clear"}:
+        value = 0
+    else:
+        raise ValueError("unsupported command")
+    return command, int(value)
+
+
+class CommandHandler(BaseHTTPRequestHandler):
+    """LAN-only command intake; hardware access stays on the App loop."""
+
+    def log_message(self, format, *args):  # noqa: A002
+        return
+
+    def _respond(self, status, body):
+        payload = json.dumps(body).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def do_GET(self):  # noqa: N802
+        if self.path != "/health":
+            self._respond(404, {"status": "not_found"})
+            return
+        self._respond(
+            200,
+            {
+                "status": "ready",
+                "device_id": DEVICE_ID,
+                "command_auth": "bearer" if COMMAND_TOKEN else "development_open",
+            },
+        )
+
+    def do_POST(self):  # noqa: N802
+        if self.path != "/command":
+            self._respond(404, {"status": "not_found"})
+            return
+        if COMMAND_TOKEN and self.headers.get("Authorization") != f"Bearer {COMMAND_TOKEN}":
+            self._respond(401, {"status": "rejected", "detail": "unauthorized"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+            command, value = normalize_command(body.get("command"), body.get("value"))
+            command_queue.put_nowait((command, value))
+        except (ValueError, TypeError, json.JSONDecodeError, queue.Full) as exc:
+            self._respond(400, {"status": "rejected", "detail": str(exc)})
+            return
+        self._respond(202, {"status": "accepted", "command": command})
+
+
+def command_server_worker():
+    try:
+        server = ThreadingHTTPServer((COMMAND_SERVER_HOST, COMMAND_SERVER_PORT), CommandHandler)
+        print(f"COMMAND_SERVER_READY port={COMMAND_SERVER_PORT}", flush=True)
+        server.serve_forever()
+    except Exception as exc:
+        print(f"COMMAND_SERVER_FAILED detail={exc}", flush=True)
+
+
+def command_poller_worker():
+    """Poll the laptop for commands when venue Wi-Fi blocks inbound ports."""
+    last_error_log = 0.0
+    while True:
+        try:
+            request = urllib.request.Request(
+                WINDOWS_COMMAND_POLL_URL,
+                headers={"Accept": "application/json"},
+                method="GET",
+            )
+            with urllib.request.urlopen(request, timeout=3.0) as response:
+                body = json.loads(response.read().decode("utf-8"))
+            item = body.get("command")
+            if item:
+                command, value = normalize_command(item.get("command"), item.get("value"))
+                command_queue.put_nowait((command, value))
+                print(
+                    f"COMMAND_POLLED id={item.get('command_id')} command={command} value={value}",
+                    flush=True,
+                )
+        except (urllib.error.HTTPError, urllib.error.URLError, json.JSONDecodeError,
+                ValueError, TypeError, queue.Full) as exc:
+            now = time.monotonic()
+            if now - last_error_log >= 15.0:
+                print(f"COMMAND_POLL_WAIT detail={exc}", flush=True)
+                last_error_log = now
+        time.sleep(0.75)
 
 
 def note_dropped():
@@ -225,7 +344,7 @@ def on_thermo_humidity_event(centipercent):
 
 
 def loop():
-    global announced, inventory_logged, forwarder_started
+    global announced, inventory_logged, forwarder_started, command_server_started, command_poller_started
 
     if not announced:
         announced = True
@@ -252,6 +371,25 @@ def loop():
     if inventory_logged and not forwarder_started:
         forwarder_started = True
         threading.Thread(target=forwarder_worker, daemon=True).start()
+
+    if inventory_logged and not command_server_started:
+        command_server_started = True
+        threading.Thread(target=command_server_worker, daemon=True).start()
+
+    if inventory_logged and not command_poller_started:
+        command_poller_started = True
+        threading.Thread(target=command_poller_worker, daemon=True).start()
+
+    while True:
+        try:
+            command, value = command_queue.get_nowait()
+        except queue.Empty:
+            break
+        try:
+            Bridge.call(command, value)
+            print(f"COMMAND_APPLIED command={command} value={value}", flush=True)
+        except Exception as exc:
+            print(f"COMMAND_FAILED command={command} detail={exc}", flush=True)
 
     while True:
         try:

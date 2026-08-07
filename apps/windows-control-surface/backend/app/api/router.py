@@ -3,6 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from app.api import (
+    arduino,
     dashboard,
     datasets,
     devices,
@@ -23,6 +24,7 @@ from app.api import (
 api_router = APIRouter()
 _modules = (
     health,
+    arduino,
     features,
     datasets,
     training,

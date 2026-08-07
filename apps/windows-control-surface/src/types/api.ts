@@ -6,6 +6,69 @@ export interface ContributingFactor {
   direction: "increases" | "decreases";
 }
 
+export interface ConfidenceBreakdown {
+  modality_coverage: number;
+  signal_quality: number;
+  cross_modal_support: number;
+  baseline_maturity: number;
+  model_support: number;
+  fresh_modalities: number;
+  expected_modalities: number;
+}
+
+export interface LiveEvidence {
+  device_type: string;
+  category: string;
+  label: string;
+  display_value: string;
+  statement: string;
+  tone: "supportive" | "neutral" | "attention";
+  freshness_seconds: number | null;
+}
+
+export interface DeviceMetric {
+  label: string;
+  value: string;
+  tone: "supportive" | "neutral" | "attention";
+}
+
+export interface DeviceContribution {
+  device_type: string;
+  device_name: string;
+  role: string;
+  connected: boolean;
+  status: "live" | "stale" | "offline" | "local";
+  freshness_seconds: number | null;
+  metrics: DeviceMetric[];
+}
+
+export interface SupportRecommendation {
+  mode: string;
+  title: string;
+  message: string;
+  available: boolean;
+  requires_consent: boolean;
+}
+
+export interface EdgeProof {
+  processing_mode: string;
+  cloud_calls: number;
+  inference_latency_ms: number | null;
+  privacy_summary: string;
+}
+
+export interface SupportActionResponse {
+  mode: string;
+  started_at: string;
+  results: Array<{
+    target: string;
+    status: "dispatched" | "unavailable" | "failed";
+    detail: string;
+    command_id: string | null;
+  }>;
+  local_only: boolean;
+}
+
 export interface CurrentState {
   cognitive_load: number;
   fatigue_risk: number;
@@ -13,10 +76,16 @@ export interface CurrentState {
   intervention_urgency: number;
   state_label: string;
   confidence: number;
+  confidence_breakdown: ConfidenceBreakdown;
+  orchestration_phase: "observing" | "context_assembling" | "pattern_confirmed" | "support_ready" | "support_active" | "recovery_observed";
   source_mode: SourceMode;
   active_devices: string[];
   signal_freshness_seconds: Record<string, number>;
   top_contributing_factors: ContributingFactor[];
+  live_evidence: LiveEvidence[];
+  device_contributions: DeviceContribution[];
+  support_recommendation: SupportRecommendation;
+  edge_proof: EdgeProof;
   current_intervention_id: string | null;
   recovery_status: string | null;
   generated_at: string;
@@ -34,6 +103,41 @@ export interface StateHistoryPoint {
 
 export interface StateHistory {
   points: StateHistoryPoint[];
+}
+
+export type WorkweekProvenance = "live" | "research" | "pending";
+
+export interface WorkweekDay {
+  date: string;
+  day_label: string;
+  provenance: WorkweekProvenance;
+  status_label: string;
+  source_label: string;
+  primary_label: string;
+  primary_score: number | null;
+  posture_score: number | null;
+  heart_rate_mean: number | null;
+}
+
+export interface WorkweekOverview {
+  week_start: string;
+  week_end: string;
+  days: WorkweekDay[];
+  research_source: {
+    title: string;
+    doi: string;
+    version: string;
+    license: string;
+    dataset_fingerprint: string;
+    disclaimer: string;
+  } | null;
+  disclaimer: string;
+}
+
+export interface ModelInputSnapshot {
+  features: Record<string, number | boolean>;
+  source_mode?: SourceMode;
+  generated_at?: string;
 }
 
 export interface FeatureFieldSpec {
@@ -262,5 +366,6 @@ export interface SignalHistoryPoint {
   device_type: string;
   signal_type: string;
   value: number;
+  quality?: number;
   source_mode: SourceMode;
 }

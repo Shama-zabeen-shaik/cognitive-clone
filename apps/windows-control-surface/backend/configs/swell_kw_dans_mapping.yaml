@@ -1,0 +1,103 @@
+# Official SWELL-KW DANS v4.1 "Behavioral-features - per minute.tab"
+# DOI: 10.17026/DANS-X55-69ZP
+# License: CC BY-NC-SA 4.0 (research/non-commercial prototype use only)
+# Source file Dataverse id: 171299
+
+dataset_name: swell_kw_dans_v4_1
+schema_version_target: "1.0.0"
+
+read_csv:
+  sep: "\t"
+
+required_columns:
+  participant_id: PP
+  session_id: Blok
+  timestamp: timestamp
+
+# Block numbers repeat for each participant, so the canonical session key
+# includes both fields and remains participant-isolated during evaluation.
+session_id_columns: [PP, Blok]
+timestamp_format: "%Y%m%dT%H%M%S%f"
+
+condition_column: Condition
+condition_values:
+  neutral: N
+  time_pressure: T
+  interruption: I
+  recovery: R
+
+# N/T/I are controlled work conditions. Recovery rows are excluded from the
+# binary label rather than guessed into either class.
+label_derivation:
+  overload_label:
+    positive_conditions: [time_pressure, interruption]
+    negative_conditions: [neutral]
+  fatigue_label: null
+  focus_decline_label: null
+
+feature_columns:
+  typing_rate:
+    operation: source
+    source: SnChars
+    clip: [0, 400]
+  typing_error_rate:
+    operation: ratio
+    numerator: SnErrorKeys
+    denominator: SnKeyStrokes
+    when_denominator_zero: 0
+    clip: [0, 1]
+  mouse_distance: SnMouseDistance
+  mouse_click_count:
+    operation: sum
+    sources: [SnLeftClicked, SnRightClicked, SnDoubleClicked]
+  idle_ratio:
+    operation: zero_activity
+    sources: [SnKeyStrokes, SnMouseDistance, SnLeftClicked, SnRightClicked]
+  application_switch_count: SnAppChange
+  context_switch_rate: SnAppChange
+  person_present_ratio:
+    operation: not_null
+    source: avgDepthavg
+  slouch_score_mean:
+    operation: source
+    source: leanAngleavg
+    absolute_deviation_from: 90
+    scale: 0.02857142857142857
+    clip: [0, 1]
+  posture_variability:
+    operation: source
+    source: leanAnglestdv
+    scale: 0.05
+    clip: [0, 1]
+  heart_rate_mean:
+    operation: source
+    source: HR
+    invalid_values: [999]
+  heart_rate_variability:
+    operation: source
+    source: RMSSD
+    invalid_values: [999]
+    scale: 1000
+    clip: [0, 300]
+
+unavailable_fields:
+  - phone_unlock_count
+  - phone_screen_minutes
+  - notification_count
+  - notification_interaction_count
+  - phone_motion_level
+  - head_forward_score_mean
+  - restlessness_score
+  - away_from_desk_ratio
+  - screen_distance_mean_cm
+  - screen_distance_min_cm
+  - too_close_ratio
+  - ambient_temperature_mean_c
+  - knob_self_report
+  - accepted_intervention
+  - dismissed_intervention
+  - helpful_feedback
+  - heart_rate_delta_from_baseline
+  - movement_level
+  - wear_detected_ratio
+  - meeting_within_15_minutes

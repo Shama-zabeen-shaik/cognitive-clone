@@ -203,13 +203,23 @@ class Rb3DeviceChannel:
 
         events: list[LiveSignalEvent] = []
 
-        # Environmental (always present, no capability gate)
-        events.append(LiveSignalEvent(
-            device_id=did, device_type=DeviceType.rb3_vision, timestamp=ts,
-            signal_type="ambient_lux", value=event.ambient_lux,
-            unit="lux", quality=event.confidence_score, source_mode=source,
-            metadata=meta_base,
-        ))
+        # Physical RB3 camera output is an uncalibrated brightness index, not
+        # lux. Mock events retain ambient_lux until a physical calibration is
+        # available, but a live event must never publish a placeholder 0 lux.
+        if event.ambient_brightness is None:
+            events.append(LiveSignalEvent(
+                device_id=did, device_type=DeviceType.rb3_vision, timestamp=ts,
+                signal_type="ambient_lux", value=event.ambient_lux,
+                unit="lux", quality=event.confidence_score, source_mode=source,
+                metadata=meta_base,
+            ))
+        if event.ambient_brightness is not None:
+            events.append(LiveSignalEvent(
+                device_id=did, device_type=DeviceType.rb3_vision, timestamp=ts,
+                signal_type="ambient_brightness", value=event.ambient_brightness,
+                unit="index", quality=event.confidence_score, source_mode=source,
+                metadata={**meta_base, "calibrated_lux": False},
+            ))
         events.append(LiveSignalEvent(
             device_id=did, device_type=DeviceType.rb3_vision, timestamp=ts,
             signal_type="motion_load", value=event.motion_load,

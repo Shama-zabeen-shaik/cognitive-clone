@@ -60,3 +60,46 @@ def test_swell_adapter_mapping_report_lists_unavailable_fields(tmp_path, schema)
     result = SwellKwAdapter(schema).load(path)
     assert "phone_unlock_count" in result.mapping_report.unavailable_fields
     assert "heart_rate_mean" in result.mapping_report.unavailable_fields
+
+
+def test_swell_adapter_supports_auditable_unit_transforms(tmp_path, schema):
+    raw = pd.DataFrame(
+        {
+            "PP": ["1", "1"],
+            "Blok": [1, 1],
+            "timestamp": ["20260101T090000000", "20260101T090100000"],
+            "Condition": ["N", "T"],
+            "SnKeyStrokes": [100, 0],
+            "SnErrorKeys": [5, 0],
+            "leanAngleavg": [90.0, 107.5],
+            "RMSSD": [0.05, 0.08],
+        }
+    )
+    path = tmp_path / "swell_sample.tab"
+    raw.to_csv(path, sep="\t", index=False)
+    mapping = tmp_path / "mapping.yaml"
+    mapping.write_text(
+        """
+read_csv: {sep: "\\t"}
+required_columns: {participant_id: PP, session_id: Blok, timestamp: timestamp}
+condition_column: Condition
+condition_values: {neutral: N, time_pressure: T}
+label_derivation:
+  overload_label: {positive_conditions: [time_pressure], negative_conditions: [neutral]}
+  fatigue_label: null
+  focus_decline_label: null
+feature_columns:
+  typing_error_rate:
+    {operation: ratio, numerator: SnErrorKeys, denominator: SnKeyStrokes, when_denominator_zero: 0, clip: [0, 1]}
+  slouch_score_mean:
+    {operation: source, source: leanAngleavg, absolute_deviation_from: 90, scale: 0.02857142857142857, clip: [0, 1]}
+  heart_rate_variability: {operation: source, source: RMSSD, scale: 1000, clip: [0, 300]}
+""",
+        encoding="utf-8",
+    )
+
+    result = SwellKwAdapter(schema).load(str(path), mapping_config_path=str(mapping))
+
+    assert result.dataframe["typing_error_rate"].tolist() == [0.05, 0.0]
+    assert result.dataframe["slouch_score_mean"].tolist() == pytest.approx([0.0, 0.5])
+    assert result.dataframe["heart_rate_variability"].tolist() == [50.0, 80.0]

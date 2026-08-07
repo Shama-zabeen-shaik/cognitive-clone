@@ -14,6 +14,13 @@ from app.storage.orm import SignalEventRecord
 router = APIRouter(prefix="/api/v1/signals", tags=["signals"])
 
 
+@router.get("/model-inputs")
+def current_model_inputs() -> dict:
+    """Return the canonical feature snapshot currently entering scoring."""
+    live = get_live_state_service()
+    return {"features": live.latest_model_features}
+
+
 @router.post("/batch")
 async def ingest_signal_batch(batch: SignalBatch) -> dict:
     live = get_live_state_service()

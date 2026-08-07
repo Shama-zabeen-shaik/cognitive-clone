@@ -4,10 +4,18 @@
 
 ## Status
 
-**No real hardware binding is implemented or claimed.**
+**No real WRD6100 hardware binding is implemented or claimed in
+`apps/watch-ingestion`.**
 
 Real WRD6100 access is not configured until verified tooling is available.
-All watch data in the current implementation is simulated (`source_mode: simulated`).
+The WRD6100 adapter therefore remains simulated (`source_mode: simulated`).
+
+A separate physical Galaxy Watch 7 application now exists in
+`android/watch-app`. On the validated Watch 7 it has streamed processed heart
+rate and wrist skin temperature through Samsung Health Sensor SDK and has
+completed guided-breathing haptic command/ack tests. That evidence does not
+change any WRD6100 claim, and a Watch 7 session is considered live only while
+its feature timestamp is fresh.
 
 ## What is verified (mock path)
 

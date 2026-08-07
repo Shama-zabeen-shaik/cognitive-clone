@@ -30,9 +30,9 @@ Canonical feature schema version `1.0.0`. Generated from `apps/windows-control-s
 | `posture_variability` | vision | float | unitless | [0, 1] | Input | optional | Variability of posture score within the window. |
 | `restlessness_score` | vision | float | unitless | [0, 1] | Input | optional | Derived movement/fidgeting score from vision-only features. |
 | `away_from_desk_ratio` | vision | float | ratio | [0, 1] | Input | optional | Fraction of the window the participant was away from the desk. |
-| `screen_distance_mean_cm` | arduino | float | cm | [0, 200] | Input | optional | Mean measured screen distance within the window. |
-| `screen_distance_min_cm` | arduino | float | cm | [0, 200] | Input | optional | Minimum measured screen distance within the window. |
-| `too_close_ratio` | arduino | float | ratio | [0, 1] | Input | optional | Fraction of the window spent closer than the too-close threshold. |
+| `screen_distance_mean_cm` | arduino | float | cm | [0, 200] | Input | optional | Mean uncalibrated proximity estimate within the window, converted from millimetres. Not a calibrated screen-distance measurement. |
+| `screen_distance_min_cm` | arduino | float | cm | [0, 200] | Input | optional | Minimum uncalibrated proximity estimate within the window, converted from millimetres. Not a calibrated screen-distance measurement. |
+| `too_close_ratio` | arduino | float | ratio | [0, 1] | Input | optional | Fraction of uncalibrated proximity estimates below the configured reference threshold; not ergonomic guidance. |
 | `ambient_temperature_mean_c` | arduino | float | celsius | [-10, 50] | Input | optional | Mean ambient temperature reading within the window. |
 | `knob_self_report` | arduino | float | unitless_0_10 | [0, 10] | Input | optional | Optional manual self-report dial (0-10) the participant may set on the physical knob. Used as one input signal only; never copied directly into overload_label/fatigue_label/focus_decline_label (see docs/ml-workflow.md, "Leakage prevention"). |
 | `accepted_intervention` | intervention_feedback | bool | — | — | Input | optional | Whether an intervention was accepted within the window. Excluded from the default training feature groups for the three classifiers because it is a downstream outcome of the state estimate, not a leading signal (see feature_groups.default_training_exclude below). |

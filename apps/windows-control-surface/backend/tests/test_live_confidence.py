@@ -1,0 +1,64 @@
+from datetime import UTC, datetime
+from unittest.mock import MagicMock
+
+import pytest
+
+from app.schemas.events import DeviceState, DeviceType, SourceMode
+from app.services.live_state import LiveStateService
+
+
+def _state(device_id: str, device_type: DeviceType) -> DeviceState:
+    return DeviceState(
+        device_id=device_id,
+        device_type=device_type,
+        connected=True,
+        mode=SourceMode.live,
+        last_event_timestamp=datetime.now(UTC),
+    )
+
+
+def test_duplicate_watch_sessions_count_as_one_modality():
+    service = LiveStateService(MagicMock())
+    service.device_states = {
+        "watch-old": _state("watch-old", DeviceType.watch),
+        "watch-new": _state("watch-new", DeviceType.watch),
+    }
+    service._latest_device_quality = {"watch-old": 0.2, "watch-new": 0.9}
+    service._latest_device_baseline_maturity = {"watch-old": 0.2, "watch-new": 0.8}
+
+    _, breakdown = service._confidence({}, {"watch-old": 10.0, "watch-new": 2.0})
+
+    assert breakdown.fresh_modalities == 1
+    assert breakdown.modality_coverage == 0.25
+    assert breakdown.signal_quality == pytest.approx(0.9)
+    assert breakdown.baseline_maturity == pytest.approx(0.8)
+
+
+def test_missing_baseline_does_not_inherit_other_modality_maturity():
+    service = LiveStateService(MagicMock())
+    service.device_states = {
+        "watch": _state("watch", DeviceType.watch),
+        "arduino": _state("arduino", DeviceType.arduino),
+    }
+    service._latest_device_quality = {"watch": 1.0, "arduino": 1.0}
+    service._latest_device_baseline_maturity = {"watch": 1.0}
+
+    _, breakdown = service._confidence({}, {"watch": 1.0, "arduino": 1.0})
+
+    assert breakdown.fresh_modalities == 2
+    assert breakdown.baseline_maturity == pytest.approx(0.5)
+
+
+def test_arduino_distance_is_labeled_as_uncalibrated_proximity():
+    service = LiveStateService(MagicMock())
+    service.device_states = {"arduino": _state("arduino", DeviceType.arduino)}
+
+    evidence = service._live_evidence(
+        {"screen_distance_mean_cm": 55.2},
+        {"arduino": 1.0},
+    )
+
+    assert len(evidence) == 1
+    assert evidence[0].label == "Proximity estimate"
+    assert evidence[0].display_value == "55 cm · uncalibrated"
+    assert "uncalibrated" in evidence[0].statement.lower()

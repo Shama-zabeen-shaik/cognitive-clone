@@ -65,11 +65,13 @@ uint32_t distance_last_poll_ms = 0;
 uint32_t distance_last_emit_ms = 0;
 
 static const uint32_t THERMO_POLL_INTERVAL_MS = 5000;
+static const uint32_t THERMO_HEARTBEAT_MS = 15000;
 static const int32_t THERMO_TEMP_DEADBAND_CENTI = 50;       // 0.5 C
 static const int32_t THERMO_HUMIDITY_DEADBAND_CENTI = 100;  // 1.0 %RH
 int32_t thermo_temp_last_emitted = INT32_MIN;      // sentinel
 int32_t thermo_humidity_last_emitted = INT32_MIN;  // sentinel
 uint32_t thermo_last_poll_ms = 0;
+uint32_t thermo_last_emit_ms = 0;
 
 static const uint8_t PIXELS_BRIGHTNESS = 20;
 
@@ -242,17 +244,24 @@ void loop() {
 
             int32_t temp_centi = (int32_t)roundf(thermo.getTemperature() * 100.0f);
             int32_t humidity_centi = (int32_t)roundf(thermo.getHumidity() * 100.0f);
+            bool heartbeat_due = (now - thermo_last_emit_ms >= THERMO_HEARTBEAT_MS);
 
             if (thermo_temp_last_emitted == INT32_MIN ||
-                abs(temp_centi - thermo_temp_last_emitted) >= THERMO_TEMP_DEADBAND_CENTI) {
+                abs(temp_centi - thermo_temp_last_emitted) >= THERMO_TEMP_DEADBAND_CENTI ||
+                heartbeat_due) {
                 Bridge.notify("thermo_temp_event", temp_centi);
                 thermo_temp_last_emitted = temp_centi;
             }
 
             if (thermo_humidity_last_emitted == INT32_MIN ||
-                abs(humidity_centi - thermo_humidity_last_emitted) >= THERMO_HUMIDITY_DEADBAND_CENTI) {
+                abs(humidity_centi - thermo_humidity_last_emitted) >= THERMO_HUMIDITY_DEADBAND_CENTI ||
+                heartbeat_due) {
                 Bridge.notify("thermo_humidity_event", humidity_centi);
                 thermo_humidity_last_emitted = humidity_centi;
+            }
+
+            if (heartbeat_due) {
+                thermo_last_emit_ms = now;
             }
         }
     }
@@ -264,6 +273,10 @@ void start_stream(int32_t ignored) {
     // in Stage 3 (start_roundtrip), not an untested zero-argument call. No
     // hardware writes, no logging, no nested Bridge.call()/notify().
     (void)ignored;
+    // Python may restart independently after a Linux reboot or container
+    // recovery. Re-announce the inventory so the new process can finish its
+    // readiness handshake and start telemetry/command workers.
+    inventory_sent = false;
     streaming = true;
 }
 

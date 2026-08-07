@@ -1,0 +1,16 @@
+[Unit]
+Description=Seventh Sense RB3 privacy-safe Wi-Fi context service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /data/seventh-sense-rb3/rb3_wifi_service.py --backend ws://10.73.51.247:8420/api/v1/devices/rb3/ws
+Restart=always
+RestartSec=5
+WorkingDirectory=/data/seventh-sense-rb3
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
