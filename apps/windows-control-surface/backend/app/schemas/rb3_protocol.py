@@ -147,6 +147,27 @@ class Rb3FeatureEvent(BaseModel):
     )
     motion_load: float = Field(default=0.0, ge=0.0, le=1.0, alias="motionLoad")
     presence_detected: bool = Field(default=False, alias="presenceDetected")
+    person_count: int = Field(default=0, ge=0, le=20, alias="personCount")
+    other_people_count: int = Field(default=0, ge=0, le=19, alias="otherPeopleCount")
+    person_count_confidence: float = Field(
+        default=0.0, ge=0.0, le=1.0, alias="personCountConfidence"
+    )
+    sound_level_dbfs: float | None = Field(
+        default=None, ge=-120.0, le=0.0, alias="soundLevelDbfs"
+    )
+    sound_available: bool = Field(default=False, alias="soundAvailable")
+    sound_state: int = Field(default=0, ge=-1, le=1, alias="soundState")
+    ambient_light_state: int = Field(default=0, ge=-1, le=1, alias="ambientLightState")
+    sudden_movement_detected: bool = Field(
+        default=False, alias="suddenMovementDetected"
+    )
+    posture_state: int = Field(default=0, ge=0, le=2, alias="postureState")
+    same_state_duration_seconds: float = Field(
+        default=0.0, ge=0.0, alias="sameStateDurationSeconds"
+    )
+    prolonged_state_detected: bool = Field(
+        default=False, alias="prolongedStateDetected"
+    )
 
     # Windowed derived features (configs/feature_schema.v1.yaml "vision" group)
     person_present_ratio: float = Field(default=0.0, ge=0.0, le=1.0, alias="personPresentRatio")

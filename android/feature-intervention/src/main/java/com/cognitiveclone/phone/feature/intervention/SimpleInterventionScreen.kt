@@ -49,23 +49,6 @@ fun FocusModeScreen(
 }
 
 @Composable
-fun RecoveryModeScreen(
-    commandId: String,
-    onDone: () -> Unit = {},
-    viewModel: SimpleInterventionViewModel = hiltViewModel(),
-) {
-    SimpleInterventionContent(
-        commandId = commandId,
-        title = "Recovery Mode",
-        description = "Cognitive Clone is applying its Recovery Mode application setting, suggested after a " +
-            "period of high cognitive load. This changes behavior within the Cognitive Clone app only -- it is " +
-            "not an Android system feature.",
-        onDone = onDone,
-        viewModel = viewModel,
-    )
-}
-
-@Composable
 private fun SimpleInterventionContent(
     commandId: String,
     title: String,

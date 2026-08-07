@@ -189,6 +189,34 @@ class TestFeatureEventIngestion:
         assert "motion_load" in signal_types
         assert "slouch_score_mean" not in signal_types
 
+    @pytest.mark.asyncio
+    async def test_environment_context_signals_reach_live_state(self, registered_channel):
+        channel, ack = registered_channel
+        event = _make_feature_event(session_id=ack.session_id, session_token=ack.session_token)
+        event.person_count = 3
+        event.other_people_count = 2
+        event.person_count_confidence = 0.92
+        event.sound_available = True
+        event.sound_level_dbfs = -18.0
+        event.sound_state = 1
+        event.ambient_light_state = -1
+        event.sudden_movement_detected = True
+        event.posture_state = 2
+        event.same_state_duration_seconds = 2701
+        event.prolonged_state_detected = True
+        with patch("app.services.rb3_channel.get_live_state_service") as mock_svc:
+            mock_svc.return_value.ingest_events = AsyncMock()
+            await channel.handle_feature_event(event)
+            events = mock_svc.return_value.ingest_events.call_args[0][0]
+        values = {item.signal_type: item.value for item in events}
+        assert values["person_count"] == 3
+        assert values["other_people_count"] == 2
+        assert values["sound_level_dbfs"] == -18.0
+        assert values["sound_state"] == 1
+        assert values["ambient_light_state"] == -1
+        assert values["sudden_movement_detected"] == 1
+        assert values["prolonged_state_detected"] == 1
+
 
 class TestHeartbeat:
     @pytest.mark.asyncio

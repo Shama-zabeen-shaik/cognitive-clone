@@ -132,6 +132,13 @@ class AdbRb3LiveAdapter:
         slouch = max(0.0, min(1.0, float(payload.get("slouchScore", 0.0))))
         head_forward = max(0.0, min(1.0, float(payload.get("headForwardScore", 0.0))))
         posture_variability = max(0.0, min(1.0, float(payload.get("postureVariability", 0.0))))
+        person_count = max(0, min(20, int(payload.get("personCount", 0))))
+        sound_value = payload.get("soundLevelDbfs")
+        sound_level = (
+            max(-120.0, min(0.0, float(sound_value)))
+            if isinstance(sound_value, (int, float))
+            else None
+        )
         captured = bool(payload.get("frameCaptured", False))
         discarded = bool(payload.get("frameDiscarded", False))
         maturity = min(1.0, self._accepted_events / 60.0)
@@ -147,6 +154,21 @@ class AdbRb3LiveAdapter:
             ambient_brightness=brightness,
             motion_load=motion,
             presence_detected=present,
+            person_count=person_count,
+            other_people_count=max(0, person_count - 1),
+            person_count_confidence=max(
+                0.0, min(1.0, float(payload.get("personCountConfidence", 0.0)))
+            ),
+            sound_level_dbfs=sound_level,
+            sound_available=bool(payload.get("soundAvailable", False)) and sound_level is not None,
+            sound_state=max(-1, min(1, int(payload.get("soundState", 0)))),
+            ambient_light_state=max(-1, min(1, int(payload.get("ambientLightState", 0)))),
+            sudden_movement_detected=bool(payload.get("suddenMovementDetected", False)),
+            posture_state=max(0, min(2, int(payload.get("postureState", 0)))),
+            same_state_duration_seconds=max(
+                0.0, float(payload.get("sameStateDurationSeconds", 0.0))
+            ),
+            prolonged_state_detected=bool(payload.get("prolongedStateDetected", False)),
             person_present_ratio=present_ratio,
             slouch_score_mean=slouch,
             head_forward_score_mean=head_forward,

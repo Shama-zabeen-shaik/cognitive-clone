@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!--
+        Development builds connect directly to the laptop over the local
+        Wi-Fi network using HTTP and WebSocket endpoints. Release builds do
+        not inherit this exception and remain cleartext-disabled.
+    -->
+    <application android:usesCleartextTraffic="true" />
+</manifest>

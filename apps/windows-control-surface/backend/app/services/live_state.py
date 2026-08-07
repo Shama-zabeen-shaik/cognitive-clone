@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+from uuid import uuid4
 from collections import deque
 from datetime import UTC, datetime, timedelta
 
@@ -27,6 +28,7 @@ from app.models import explainability, registry
 from app.models.registry import load_artifact
 from app.schemas.dashboard import (
     ConfidenceBreakdown,
+    ContextEvent,
     CurrentState,
     DeviceContribution,
     DeviceMetric,
@@ -48,6 +50,13 @@ from app.storage.orm import SignalEventRecord
 logger = logging.getLogger(__name__)
 
 DEVICE_STALE_SECONDS = 90
+DEVICE_STALE_SECONDS_BY_TYPE = {
+    # The phone publishes privacy-preserving five-minute window summaries.
+    # Real Android power management can stretch the nominal one-minute
+    # cadence, so keep the modality available between valid summaries while
+    # continuing to show its exact age in the dashboard.
+    "phone": 300,
+}
 HISTORY_MAXLEN = 2000
 EXPECTED_CONTEXT_MODALITIES = {
     "phone": "phone",
@@ -80,6 +89,8 @@ class LiveStateService:
         self._latest_device_quality: dict[str, float] = {}
         self._latest_device_baseline_maturity: dict[str, float] = {}
         self._manual_support_until: datetime | None = None
+        self.context_events: deque[ContextEvent] = deque(maxlen=40)
+        self._context_event_states: dict[str, str | None] = {}
 
     def set_smoothing_alpha(self, alpha: float) -> None:
         self.smoother.alpha = alpha
@@ -98,6 +109,8 @@ class LiveStateService:
         self._latest_device_quality = {}
         self._latest_device_baseline_maturity = {}
         self._manual_support_until = None
+        self.context_events.clear()
+        self._context_event_states = {}
 
     @staticmethod
     def _training_config() -> dict:
@@ -107,6 +120,10 @@ class LiveStateService:
         if model_id not in self._model_cache:
             self._model_cache[model_id] = load_artifact(artifact_path)
         return self._model_cache[model_id]
+
+    @staticmethod
+    def _stale_seconds_for_type(device_type: str) -> int:
+        return DEVICE_STALE_SECONDS_BY_TYPE.get(device_type, DEVICE_STALE_SECONDS)
 
     async def ingest_events(self, events: list[LiveSignalEvent]) -> set[str]:
         if not events:
@@ -225,7 +242,8 @@ class LiveStateService:
             if s.last_event_timestamp is not None
         }
         for d, secs in freshness.items():
-            self.device_states[d].connected = secs <= DEVICE_STALE_SECONDS
+            state = self.device_states[d]
+            state.connected = secs <= self._stale_seconds_for_type(state.device_type.value)
 
         confidence, confidence_breakdown = self._confidence(target_probabilities, freshness)
         evidence = self._live_evidence(window_row, freshness)
@@ -255,6 +273,7 @@ class LiveStateService:
         if self.current_intervention_id is not None:
             phase = "support_active"
         recommendation = self._support_recommendation(phase, evidence)
+        self._capture_context_events(now, window_row, smoothed_scores, confidence)
 
         state = CurrentState(
             cognitive_load=smoothed_scores.get("cognitive_load", 0.0),
@@ -271,6 +290,7 @@ class LiveStateService:
             top_contributing_factors=factors,
             live_evidence=evidence,
             device_contributions=self._device_contributions(window_row, freshness, smoothed_scores),
+            context_events=list(self.context_events),
             support_recommendation=recommendation,
             edge_proof=EdgeProof(
                 inference_latency_ms=self.inference_backend.latency_stats.last_latency_ms,
@@ -317,7 +337,8 @@ class LiveStateService:
         fresh_ids = [
             device_id
             for device_id, seconds in freshness.items()
-            if seconds <= DEVICE_STALE_SECONDS
+            if device_id in self.device_states
+            and seconds <= self._stale_seconds_for_type(self.device_states[device_id].device_type.value)
         ]
         fresh_types = {
             self.device_states[device_id].device_type.value
@@ -388,7 +409,7 @@ class LiveStateService:
             tone: str = "neutral",
         ) -> None:
             age = by_type.get(device_type)
-            if age is None or age > DEVICE_STALE_SECONDS:
+            if age is None or age > self._stale_seconds_for_type(device_type):
                 return
             evidence.append(
                 LiveEvidence(
@@ -463,6 +484,81 @@ class LiveStateService:
                 "Away",
                 "RB3 currently sees an unoccupied workspace; posture is not inferred.",
                 "neutral",
+            )
+
+        other_people = self._finite_value(features, "other_people_count")
+        if other_people is not None:
+            count = max(0, int(round(other_people)))
+            add(
+                "rb3_vision",
+                "presence",
+                "People nearby",
+                "No other people around"
+                if count == 0
+                else f"{count} other {'person' if count == 1 else 'people'} around",
+                "RB3 counts generic person detections and subtracts one for the main user; it does not identify anyone.",
+                "attention" if count else "supportive",
+            )
+
+        sound_level = self._finite_value(features, "sound_level_dbfs")
+        sound_state = self._finite_value(features, "sound_state")
+        if sound_level is not None and sound_state is not None:
+            sound_label = (
+                "Louder than usual" if sound_state >= 0.5
+                else "Quieter than usual" if sound_state <= -0.5
+                else "Within usual range"
+            )
+            add(
+                "rb3_vision",
+                "environment",
+                "Sound environment",
+                sound_label,
+                f"Relative microphone level is {sound_level:.0f} dBFS; raw audio is discarded on RB3.",
+                "attention" if abs(sound_state) >= 0.5 else "supportive",
+            )
+
+        light_state = self._finite_value(features, "ambient_light_state")
+        brightness = self._finite_value(features, "ambient_brightness")
+        if light_state is not None:
+            light_label = (
+                "Brighter than usual" if light_state >= 0.5
+                else "Darker than usual" if light_state <= -0.5
+                else "Within usual range"
+            )
+            add(
+                "rb3_vision",
+                "environment",
+                "Lighting",
+                light_label,
+                f"The local brightness index is {brightness:.2f}; it is relative and not calibrated lux."
+                if brightness is not None else "Lighting is compared with the learned local pattern.",
+                "attention" if abs(light_state) >= 0.5 else "supportive",
+            )
+
+        scene_motion = self._finite_value(features, "sudden_movement_detected")
+        if scene_motion is not None:
+            sudden = scene_motion >= 0.5
+            add(
+                "rb3_vision",
+                "movement",
+                "Scene movement",
+                "Sudden movement" if sudden else "Routine movement",
+                "Scene movement rose above its recent baseline." if sudden else "Movement remains within the recent room pattern.",
+                "attention" if sudden else "neutral",
+            )
+
+        prolonged = self._finite_value(features, "prolonged_state_detected")
+        state_seconds = self._finite_value(features, "same_state_duration_seconds")
+        if prolonged is not None and state_seconds is not None:
+            is_long = prolonged >= 0.5
+            add(
+                "rb3_vision",
+                "posture",
+                "Time in current state",
+                f"{state_seconds / 60:.0f} min",
+                "The same low-movement posture state has continued beyond the configured rest interval."
+                if is_long else "The duration of the current posture state is being tracked locally.",
+                "attention" if is_long else "neutral",
             )
 
         movement = self._finite_value(features, "movement_level")
@@ -580,6 +676,144 @@ class LiveStateService:
             message=f"{live_count} live signals are quietly maintaining the current context.",
         )
 
+    def _rb3_context_metrics(self, features: dict[str, float | bool]) -> list[DeviceMetric]:
+        other_people = int(round(self._finite_value(features, "other_people_count") or 0.0))
+        sound_level = self._finite_value(features, "sound_level_dbfs")
+        sound_state = self._finite_value(features, "sound_state") or 0.0
+        light_state = self._finite_value(features, "ambient_light_state") or 0.0
+        motion = self._finite_value(features, "motion_load")
+        person_count = self._finite_value(features, "person_count")
+        present_ratio = self._finite_value(features, "person_present_ratio")
+        sudden = (self._finite_value(features, "sudden_movement_detected") or 0.0) >= 0.5
+        posture = max(
+            self._finite_value(features, "slouch_score_mean") or 0.0,
+            self._finite_value(features, "head_forward_score_mean") or 0.0,
+        )
+        state_seconds = self._finite_value(features, "same_state_duration_seconds") or 0.0
+
+        people_label = (
+            "No other people around"
+            if other_people == 0
+            else f"{other_people} other {'person' if other_people == 1 else 'people'} around"
+        )
+        sound_label = "Unavailable"
+        sound_tone = "neutral"
+        if sound_level is not None:
+            sound_label = (
+                "Louder than usual" if sound_state >= 0.5
+                else "Quieter than usual" if sound_state <= -0.5
+                else "Within usual range"
+            )
+            sound_tone = "attention" if abs(sound_state) >= 0.5 else "supportive"
+        light_label = (
+            "Brighter than usual" if light_state >= 0.5
+            else "Darker than usual" if light_state <= -0.5
+            else "Within usual range"
+        )
+        person_present = (person_count or 0.0) >= 1.0 or (present_ratio or 0.0) >= 0.2
+        posture_label = "Away" if not person_present else (
+            f"Deviation {posture * 100:.0f}%" if posture >= 0.35 else "Near neutral"
+        )
+        duration_label = (
+            f"{state_seconds / 60:.0f} min in current state"
+            if state_seconds >= 60 else f"{state_seconds:.0f} sec in current state"
+        )
+        return [
+            DeviceMetric(label="People nearby", value=people_label, tone="attention" if other_people else "supportive"),
+            DeviceMetric(label="Sound environment", value=sound_label, tone=sound_tone),
+            DeviceMetric(label="Lighting", value=light_label, tone="attention" if abs(light_state) >= 0.5 else "supportive"),
+            DeviceMetric(label="Posture", value=posture_label, tone="attention" if posture >= 0.35 else "supportive"),
+            DeviceMetric(label="Time in current state", value=duration_label),
+            DeviceMetric(
+                label="Scene movement",
+                value="Sudden movement detected" if sudden else "Routine movement",
+                tone="attention" if sudden else "neutral",
+            ),
+            DeviceMetric(
+                label="Motion index",
+                value=f"{motion * 100:.0f}%" if motion is not None else "Waiting",
+            ),
+        ]
+
+    def _capture_context_events(
+        self,
+        now: datetime,
+        features: dict[str, float | bool],
+        scores: dict[str, float],
+        confidence: float,
+    ) -> None:
+        other_people = int(round(self._finite_value(features, "other_people_count") or 0.0))
+        sound_state = self._finite_value(features, "sound_state")
+        light_state = self._finite_value(features, "ambient_light_state")
+        sudden = (self._finite_value(features, "sudden_movement_detected") or 0.0) >= 0.5
+        prolonged = (self._finite_value(features, "prolonged_state_detected") or 0.0) >= 0.5
+        posture = max(
+            self._finite_value(features, "slouch_score_mean") or 0.0,
+            self._finite_value(features, "head_forward_score_mean") or 0.0,
+        )
+
+        candidates: dict[str, tuple[str, str, str] | None] = {
+            "people": (
+                f"count:{other_people}",
+                "Other people entered the workspace",
+                f"RB3 detected {other_people} other {'person' if other_people == 1 else 'people'} around the main user.",
+            ) if other_people > 0 else None,
+            "sound": (
+                "loud",
+                "The surroundings became unusually loud",
+                "Ambient sound remained above the learned room pattern; no audio was retained.",
+            ) if sound_state is not None and sound_state >= 0.5 else (
+                "quiet",
+                "The surroundings became unusually quiet",
+                "Ambient sound remained below the learned routine-room pattern; no audio was retained.",
+            ) if sound_state is not None and sound_state <= -0.5 else None,
+            "lighting": (
+                "bright",
+                "The surroundings became unusually bright",
+                "Camera luminance moved above the learned room pattern; this is a relative brightness index, not lux.",
+            ) if light_state is not None and light_state >= 0.5 else (
+                "dark",
+                "The surroundings became unusually dark",
+                "Camera luminance moved below the learned room pattern; this is a relative brightness index, not lux.",
+            ) if light_state is not None and light_state <= -0.5 else None,
+            "movement": (
+                "sudden",
+                "Sudden movement was detected",
+                "Scene motion briefly rose well above the recent local baseline.",
+            ) if sudden else None,
+            "posture": (
+                "deviation",
+                "Posture moved away from the neutral reference",
+                "The on-device posture proxy detected a sustained shoulder/head geometry change.",
+            ) if posture >= 0.35 else None,
+            "prolonged_state": (
+                "prolonged",
+                "A long period without a meaningful rest was detected",
+                "The main user remained in the same low-movement posture state beyond the configured interval.",
+            ) if prolonged else None,
+        }
+
+        snapshot = self._rb3_context_metrics(features)
+        for category, candidate in candidates.items():
+            state_key = candidate[0] if candidate else None
+            previous = self._context_event_states.get(category)
+            self._context_event_states[category] = state_key
+            if candidate is None or state_key == previous:
+                continue
+            _, title, summary = candidate
+            self.context_events.appendleft(
+                ContextEvent(
+                    event_id=f"rb3-{uuid4()}",
+                    occurred_at=now,
+                    title=title,
+                    summary=summary,
+                    category=category,
+                    load_at_event=max(0.0, min(100.0, scores.get("cognitive_load", 0.0))),
+                    confidence=confidence,
+                    metrics=snapshot,
+                )
+            )
+
     def _device_contributions(
         self,
         features: dict[str, float | bool],
@@ -592,7 +826,7 @@ class LiveStateService:
             age = by_type.get(device_type)
             if age is None:
                 return False, "offline", None
-            if age <= DEVICE_STALE_SECONDS:
+            if age <= self._stale_seconds_for_type(device_type):
                 return True, "live", age
             return False, "stale", age
 
@@ -635,20 +869,7 @@ class LiveStateService:
                     metric("Wrist temperature", f"{skin:+.1f}°C trend" if skin is not None else "Building baseline"),
                 ]
             elif device_type == "rb3_vision":
-                presence = self._finite_value(features, "person_present_ratio")
-                posture = max(
-                    self._finite_value(features, "slouch_score_mean") or 0.0,
-                    self._finite_value(features, "head_forward_score_mean") or 0.0,
-                )
-                metrics = [
-                    metric("Presence", "Present" if presence is not None and presence >= 0.2 else "Away"),
-                    metric(
-                        "Posture change",
-                        f"{posture * 100:.0f}%"
-                        if presence is not None and presence >= 0.2
-                        else "Not inferred",
-                    ),
-                ]
+                metrics = self._rb3_context_metrics(features)
             elif device_type == "arduino":
                 distance = self._finite_value(features, "screen_distance_mean_cm")
                 temperature = self._finite_value(features, "ambient_temperature_mean_c")

@@ -63,6 +63,7 @@ export interface ExperienceState {
   beforeScore?: number;
   recoverySignals?: string[];
   noImprovement?: boolean;
+  events?: EventSnapshot[];
 }
 
 export interface EventSensorSnapshot {
@@ -349,6 +350,67 @@ function normalizedConfidence(value: unknown, fallback: number): number {
   return Math.max(0, Math.min(100, Math.round(raw <= 1 ? raw * 100 : raw)));
 }
 
+function liveMetricSignals(value: unknown, quality: number): DeviceSignal[] {
+  if (!Array.isArray(value)) return [];
+  return value.map(recordValue).filter((item): item is Record<string, unknown> => item !== null).flatMap(item => {
+    if (typeof item.label !== "string" || typeof item.value !== "string") return [];
+    return [{ label: item.label, value: item.value, kind: "Derived" as const, quality, enabled: true }];
+  });
+}
+
+function cognitiveStateForScore(score: number): CognitiveState {
+  return score >= 72 ? "High cognitive load" : score >= 50 ? "Load rising" : score >= 25 ? "Focused" : "Balanced";
+}
+
+function normalizeContextEvents(value: unknown): EventSnapshot[] {
+  if (!Array.isArray(value)) return [];
+  return value.map(recordValue).filter((item): item is Record<string, unknown> => item !== null).flatMap(item => {
+    if (typeof item.event_id !== "string" || typeof item.title !== "string") return [];
+    const load = Math.max(0, Math.min(100, Math.round(Number(item.load_at_event) || 0)));
+    const quality = normalizedConfidence(item.confidence, 80);
+    const metrics = Array.isArray(item.metrics)
+      ? item.metrics.map(recordValue).filter((metric): metric is Record<string, unknown> => metric !== null)
+      : [];
+    const summary = typeof item.summary === "string" ? item.summary : "RB3 recorded a local context change.";
+    const occurred = typeof item.occurred_at === "string" ? new Date(item.occurred_at) : new Date();
+    const occurredAt = Number.isNaN(occurred.getTime())
+      ? "Just now"
+      : `Today · ${occurred.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+    const valueLabel = metrics.find(metric => metric.tone === "attention")?.value;
+    const cause: Contributor = {
+      id: `context-${item.event_id}`,
+      title: item.title,
+      detail: summary,
+      devices: ["rb3"],
+      influence: "Moderate",
+      freshness: "At event",
+      quality,
+      kind: "Derived",
+      value: typeof valueLabel === "string" ? valueLabel : "Context changed",
+      baseline: "Compared with the learned room pattern",
+      direction: "raises",
+    };
+    return [{
+      id: item.event_id,
+      occurredAt,
+      title: item.title,
+      state: cognitiveStateForScore(load),
+      load,
+      confidence: quality,
+      summary,
+      causes: [cause],
+      sensors: metrics.flatMap(metric => typeof metric.label === "string" && typeof metric.value === "string" ? [{
+        device: "rb3" as const,
+        label: metric.label,
+        value: metric.value,
+        kind: "Derived" as const,
+        quality,
+      }] : []),
+      actionOutcome: null,
+    } satisfies EventSnapshot];
+  });
+}
+
 export function normalizeDashboardEnvelope(raw: unknown, current: ExperienceState): ExperienceState | null {
   if (!raw || typeof raw !== "object") return null;
   const envelope = raw as Record<string, unknown>;
@@ -389,20 +451,48 @@ export function normalizeDashboardEnvelope(raw: unknown, current: ExperienceStat
     if (id) deviceUpdates.set(id, contribution);
   }
   const recommendation = recordValue(payload.support_recommendation);
+  const payloadQuality = normalizedConfidence(payload.confidence, current.confidence);
+  const liveEvidence = Array.isArray(payload.live_evidence)
+    ? payload.live_evidence.map(recordValue).filter((item): item is Record<string, unknown> => item !== null)
+    : [];
+  const rb3Evidence = liveEvidence.filter(item => item.device_type === "rb3_vision" && item.tone === "attention").map((item, index): Contributor => ({
+    id: `live-rb3-${String(item.category ?? index)}-${String(item.label ?? index)}`,
+    title: typeof item.label === "string" ? item.label : "Workspace context",
+    detail: typeof item.statement === "string" ? item.statement : "RB3 detected a local context change.",
+    devices: ["rb3"],
+    influence: "Moderate",
+    freshness: freshnessLabel(item.freshness_seconds),
+    quality: payloadQuality,
+    kind: "Derived",
+    value: typeof item.display_value === "string" ? item.display_value : "Changed",
+    baseline: "Compared with the learned room pattern",
+    direction: "raises",
+  }));
+  const incomingEvents = normalizeContextEvents(payload.context_events);
+  const priorEvents = current.events ?? [];
+  const incomingIds = new Set(incomingEvents.map(event => event.id));
   return {
     ...current, cognitiveState: state, score, mode: "Live", scenario: "Live backend", updatedAt: "Now",
-    confidence: normalizedConfidence(payload.confidence, current.confidence),
+    confidence: payloadQuality,
     summary: typeof recommendation?.message === "string" ? recommendation.message : "This estimate is updating from the local Seventh Sense fusion service.",
+    contributors: rb3Evidence.length
+      ? [...rb3Evidence, ...current.contributors.filter(item => !item.devices.includes("rb3"))].slice(0, 5)
+      : current.contributors.filter(item => !item.id.startsWith("live-rb3-")),
+    events: incomingEvents.length
+      ? [...incomingEvents, ...priorEvents.filter(event => !incomingIds.has(event.id))].slice(0, 40)
+      : priorEvents,
     devices: current.devices.map(device => {
       const update = deviceUpdates.get(device.id);
       if (!update) return device;
       const connected = update.connected === true;
+      const signals = liveMetricSignals(update.metrics, payloadQuality);
       return {
         ...device,
         status: connected ? "connected" : "disconnected",
         mode: connected ? "Live" : device.mode,
         freshness: freshnessLabel(update.freshness_seconds),
         contribution: connected ? "Contributing now" : "Not contributing",
+        signals: signals.length ? signals : device.signals,
       };
     }),
   };

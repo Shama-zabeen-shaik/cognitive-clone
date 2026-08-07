@@ -18,6 +18,7 @@ raw video, no biometric identification. See docs/privacy-and-limitations.md.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import secrets
 from collections import deque
@@ -117,18 +118,24 @@ class Rb3DeviceChannel:
             else "live"
         )
 
-        await hub.broadcast(
-            "device.state",
-            {
-                "device_id": registration.device_id,
-                "device_type": DeviceType.rb3_vision.value,
-                "connected": True,
-                "transport_mode": registration.transport_mode.value,
-                "session_id": self._session_id,
-                "source_mode": self._source_mode,
-                "capabilities": [c.model_dump() for c in registration.capabilities],
-            },
-        )
+        try:
+            await asyncio.wait_for(
+                hub.broadcast(
+                    "device.state",
+                    {
+                        "device_id": registration.device_id,
+                        "device_type": DeviceType.rb3_vision.value,
+                        "connected": True,
+                        "transport_mode": registration.transport_mode.value,
+                        "session_id": self._session_id,
+                        "source_mode": self._source_mode,
+                        "capabilities": [c.model_dump() for c in registration.capabilities],
+                    },
+                ),
+                timeout=1.0,
+            )
+        except TimeoutError:
+            logger.warning("RB3 device-state broadcast timed out; registration continues")
         logger.info(
             "RB3 registered: device_id=%s session_id=%s transport=%s",
             registration.device_id,
@@ -226,6 +233,65 @@ class Rb3DeviceChannel:
             quality=event.confidence_score, source_mode=source,
             metadata=meta_base,
         ))
+        events.extend([
+            LiveSignalEvent(
+                device_id=did, device_type=DeviceType.rb3_vision, timestamp=ts,
+                signal_type="person_count", value=float(event.person_count), unit="people",
+                quality=event.person_count_confidence, source_mode=source,
+                metadata={**meta_base, "identity_inference": False},
+            ),
+            LiveSignalEvent(
+                device_id=did, device_type=DeviceType.rb3_vision, timestamp=ts,
+                signal_type="other_people_count", value=float(event.other_people_count), unit="people",
+                quality=event.person_count_confidence, source_mode=source,
+                metadata={**meta_base, "derivation": "max(0, person_count - 1)"},
+            ),
+            LiveSignalEvent(
+                device_id=did, device_type=DeviceType.rb3_vision, timestamp=ts,
+                signal_type="ambient_light_state", value=float(event.ambient_light_state),
+                unit="state", quality=event.confidence_score, source_mode=source,
+                metadata={**meta_base, "states": {"-1": "dark", "0": "normal", "1": "bright"}},
+            ),
+            LiveSignalEvent(
+                device_id=did, device_type=DeviceType.rb3_vision, timestamp=ts,
+                signal_type="sudden_movement_detected", value=float(event.sudden_movement_detected),
+                unit="boolean", quality=event.confidence_score, source_mode=source,
+                metadata=meta_base,
+            ),
+            LiveSignalEvent(
+                device_id=did, device_type=DeviceType.rb3_vision, timestamp=ts,
+                signal_type="posture_state", value=float(event.posture_state), unit="state",
+                quality=event.confidence_score, source_mode=source,
+                metadata={**meta_base, "states": {"0": "away", "1": "neutral", "2": "deviation"}},
+            ),
+            LiveSignalEvent(
+                device_id=did, device_type=DeviceType.rb3_vision, timestamp=ts,
+                signal_type="same_state_duration_seconds", value=event.same_state_duration_seconds,
+                unit="seconds", quality=event.confidence_score, source_mode=source,
+                metadata=meta_base,
+            ),
+            LiveSignalEvent(
+                device_id=did, device_type=DeviceType.rb3_vision, timestamp=ts,
+                signal_type="prolonged_state_detected", value=float(event.prolonged_state_detected),
+                unit="boolean", quality=event.confidence_score, source_mode=source,
+                metadata=meta_base,
+            ),
+        ])
+        if event.sound_available and event.sound_level_dbfs is not None:
+            events.extend([
+                LiveSignalEvent(
+                    device_id=did, device_type=DeviceType.rb3_vision, timestamp=ts,
+                    signal_type="sound_level_dbfs", value=event.sound_level_dbfs, unit="dBFS",
+                    quality=event.confidence_score, source_mode=source,
+                    metadata={**meta_base, "calibrated_spl": False, "raw_audio_retained": False},
+                ),
+                LiveSignalEvent(
+                    device_id=did, device_type=DeviceType.rb3_vision, timestamp=ts,
+                    signal_type="sound_state", value=float(event.sound_state), unit="state",
+                    quality=event.confidence_score, source_mode=source,
+                    metadata={**meta_base, "states": {"-1": "quiet", "0": "normal", "1": "loud"}},
+                ),
+            ])
 
         # Presence/posture-derived features — only emitted with useful
         # confidence to avoid feeding the fusion pipeline all-zero noise

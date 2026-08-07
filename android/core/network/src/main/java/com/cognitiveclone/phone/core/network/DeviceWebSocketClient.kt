@@ -88,7 +88,7 @@ class DeviceWebSocketClient @Inject constructor(private val okHttpClient: OkHttp
     override fun sendCommandAck(frame: CommandAckFrame): Boolean =
         send(ProtocolJson.encodeToString(CommandAckFrame.serializer(), frame))
 
-    override fun close(code: Int = NORMAL_CLOSURE_CODE, reason: String = "client closing") {
+    override fun close(code: Int, reason: String) {
         webSocket?.close(code, reason)
         webSocket = null
     }

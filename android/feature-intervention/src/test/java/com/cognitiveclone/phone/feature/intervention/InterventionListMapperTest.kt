@@ -74,6 +74,18 @@ class InterventionListMapperTest {
     }
 
     @Test
+    fun `shows recovery action for latest actionable recovery command`() {
+        val entities = listOf(
+            record("recovery", CommandType.START_RECOVERY_MODE, 300L, CommandAckStatus.ACCEPTED),
+        )
+
+        val result = InterventionListMapper.toUiModels(entities)
+
+        assertTrue(result.single().showStartRecoveryAction)
+        assertFalse(result.single().showStartBreathingAction)
+    }
+
+    @Test
     fun `maps status to its display label`() {
         val entities = listOf(record("id", CommandType.START_FOCUS_MODE, 1L, CommandAckStatus.COMPLETED))
 

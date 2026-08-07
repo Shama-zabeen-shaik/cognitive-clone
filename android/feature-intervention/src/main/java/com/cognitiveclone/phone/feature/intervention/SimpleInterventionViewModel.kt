@@ -37,7 +37,9 @@ class SimpleInterventionViewModel @Inject constructor(
     fun start(commandId: String) {
         if (activeCommandId == commandId) return
         activeCommandId = commandId
-        viewModelScope.launch { completeIntervention(commandId, CommandAckStatus.STARTED) }
+        if (!commandId.isLocalAction()) {
+            viewModelScope.launch { completeIntervention(commandId, CommandAckStatus.STARTED) }
+        }
     }
 
     fun complete() = finish(CommandAckStatus.COMPLETED)
@@ -46,7 +48,11 @@ class SimpleInterventionViewModel @Inject constructor(
 
     private fun finish(status: CommandAckStatus) {
         val commandId = activeCommandId ?: return
-        viewModelScope.launch { completeIntervention(commandId, status) }
+        if (!commandId.isLocalAction()) {
+            viewModelScope.launch { completeIntervention(commandId, status) }
+        }
         _uiState.update { it.copy(isDone = true) }
     }
 }
+
+private fun String.isLocalAction(): Boolean = startsWith("local-")

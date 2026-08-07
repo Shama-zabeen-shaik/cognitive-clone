@@ -5,9 +5,11 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 /data/seventh-sense-rb3/rb3_wifi_service.py --backend ws://10.73.51.247:8420/api/v1/devices/rb3/ws
+ExecStart=/usr/bin/python3 /data/seventh-sense-rb3/rb3_wifi_service.py --backend ws://192.168.1.81:8420/api/v1/devices/rb3/ws
 Restart=always
 RestartSec=5
+KillMode=control-group
+TimeoutStopSec=15
 WorkingDirectory=/data/seventh-sense-rb3
 StandardOutput=journal
 StandardError=journal

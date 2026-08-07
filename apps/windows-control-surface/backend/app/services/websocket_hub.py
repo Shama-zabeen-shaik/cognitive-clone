@@ -48,7 +48,9 @@ class WebSocketHub:
             dead = []
             for ws in self._connections:
                 try:
-                    await ws.send_text(message)
+                    # A stale browser must never block a physical device's
+                    # registration or feature acknowledgement.
+                    await asyncio.wait_for(ws.send_text(message), timeout=0.75)
                 except Exception:  # noqa: BLE001
                     dead.append(ws)
             for ws in dead:

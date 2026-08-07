@@ -1,0 +1,6 @@
+name: seventh-sense-sensors
+description: Live multi-sensor telemetry and personalized interventions for Seventh Sense.
+ports:
+  - 8765
+bricks: []
+icon: 🧠

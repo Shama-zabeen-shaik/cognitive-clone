@@ -63,6 +63,13 @@ apps/rb3-vision-context/.runtime/
 .tools/
 android/.android-codex/
 android/.gradle-codex*/
+android/.android/
+android/analytics.settings
+apps/seventh-sense-experience/.vite/
+.claude/
+.codex-tmp/
+artifacts/
+models/scoring-engine/deployment/
 *.db
 *.sqlite
 *.sqlite3

@@ -206,19 +206,24 @@ class WatchSensingService : Service(), SensorEventListener {
         interventionActive = true
         interventionCommandId = commandId
         interventionAcknowledge = acknowledge
+        val effectiveDurationSeconds = if (type == "GUIDED_BREATHING") {
+            if (durationSeconds <= 48) 48 else 60
+        } else {
+            durationSeconds
+        }
         val now = System.currentTimeMillis()
         statusPreferences().edit()
             .putBoolean(KEY_INTERVENTION_ACTIVE, true)
             .putString(KEY_INTERVENTION_TYPE, type)
             .putLong(KEY_INTERVENTION_STARTED_AT, now)
-            .putLong(KEY_INTERVENTION_ENDS_AT, now + durationSeconds * 1_000L)
+            .putLong(KEY_INTERVENTION_ENDS_AT, now + effectiveDurationSeconds * 1_000L)
             .apply()
 
         val effect = if (Build.VERSION.SDK_INT >= 31) {
-            VibrationEffect.createWaveform(longArrayOf(0, 350, 650, 350, 900), 1)
+            VibrationEffect.createWaveform(longArrayOf(0, 180, 3_820, 120, 3_880, 260, 3_740), 0)
         } else {
             @Suppress("DEPRECATION")
-            VibrationEffect.createWaveform(longArrayOf(0, 350, 650, 350, 900), 1)
+            VibrationEffect.createWaveform(longArrayOf(0, 180, 3_820, 120, 3_880, 260, 3_740), 0)
         }
         getSystemService(Vibrator::class.java).vibrate(effect)
         acknowledge?.invoke("STARTED", "Physical haptic actuator and watch guidance started")
@@ -232,7 +237,7 @@ class WatchSensingService : Service(), SensorEventListener {
             getSystemService(Vibrator::class.java).cancel()
             interventionAcknowledge?.invoke("COMPLETED", "Guided reset completed on physical watch")
             setInterventionState(false)
-        }.also { handler.postDelayed(it, durationSeconds * 1_000L) }
+        }.also { handler.postDelayed(it, effectiveDurationSeconds * 1_000L) }
     }
 
     private fun cancelIntervention(detail: String) {

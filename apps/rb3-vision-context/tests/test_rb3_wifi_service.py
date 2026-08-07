@@ -26,6 +26,47 @@ def test_registration_declares_wifi_background_and_posture_capabilities():
     assert capabilities["direct_wifi"] == "verified_available"
     assert capabilities["background_capture"] == "verified_available"
     assert capabilities["posture_proxy_estimation"] == "verified_available"
+    assert capabilities["people_counting"] == "verified_available"
+    assert capabilities["relative_sound_context"] == "verified_available"
+    assert capabilities["relative_light_context"] == "verified_available"
+
+
+def test_context_deriver_subtracts_main_user_and_labels_extremes():
+    module = _module()
+    deriver = module.ContextDeriver(prolonged_state_seconds=0)
+    result = deriver.update({
+        "ambientBrightness": 0.05,
+        "motionLoad": 0.8,
+        "personCount": 3,
+        "presenceDetected": True,
+        "slouchScore": 0.6,
+        "headForwardScore": 0.2,
+        "soundAvailable": True,
+        "soundLevelDbfs": -10.0,
+    })
+    assert result["personCount"] == 3
+    assert result["otherPeopleCount"] == 2
+    assert result["ambientLightState"] == -1
+    assert result["soundState"] == 1
+    assert result["suddenMovementDetected"] is True
+    assert result["postureState"] == 2
+
+
+def test_context_deriver_reports_no_other_people_for_main_user_only():
+    module = _module()
+    deriver = module.ContextDeriver()
+    result = deriver.update({
+        "ambientBrightness": 0.5,
+        "motionLoad": 0.05,
+        "personCount": 1,
+        "presenceDetected": True,
+        "slouchScore": 0.1,
+        "headForwardScore": 0.1,
+        "soundAvailable": False,
+    })
+    assert result["otherPeopleCount"] == 0
+    assert result["ambientLightState"] == 0
+    assert result["soundAvailable"] is False
 
 
 def test_websocket_accept_comparison_is_case_insensitive():

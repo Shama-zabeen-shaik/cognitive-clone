@@ -175,7 +175,7 @@ export default function SeventhSenseDashboard() {
             onDevice={setDevice}
             onFeedback={setFeedback}
           />
-        ) : tab === "events" ? <EventsView events={eventSnapshots} onRepeat={startRecovery} /> : <InsightsView />}
+        ) : tab === "events" ? <EventsView events={state.events?.length ? state.events : eventSnapshots} onRepeat={startRecovery} /> : <InsightsView />}
       </div>
 
       {activeRecovery && <RecoveryMode state={state} seconds={secondsLeft} commands={commands} onCancel={() => setActiveRecovery(false)} onComplete={completeRecovery} />}

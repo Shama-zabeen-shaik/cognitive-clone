@@ -50,6 +50,18 @@ class DeviceContribution(BaseModel):
     metrics: list[DeviceMetric] = Field(default_factory=list)
 
 
+class ContextEvent(BaseModel):
+    event_id: str
+    occurred_at: datetime
+    title: str
+    summary: str
+    category: str
+    device_type: str = "rb3_vision"
+    load_at_event: float = Field(default=0.0, ge=0, le=100)
+    confidence: float = Field(default=0.0, ge=0, le=1)
+    metrics: list[DeviceMetric] = Field(default_factory=list)
+
+
 class SupportRecommendation(BaseModel):
     mode: str = "observe"
     title: str = "No interruption needed"
@@ -107,6 +119,7 @@ class CurrentState(BaseModel):
     top_contributing_factors: list[ContributingFactor]
     live_evidence: list[LiveEvidence] = Field(default_factory=list)
     device_contributions: list[DeviceContribution] = Field(default_factory=list)
+    context_events: list[ContextEvent] = Field(default_factory=list)
     support_recommendation: SupportRecommendation = Field(default_factory=SupportRecommendation)
     edge_proof: EdgeProof = Field(default_factory=EdgeProof)
     current_intervention_id: str | None

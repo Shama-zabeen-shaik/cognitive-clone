@@ -1,5 +1,7 @@
 *.iml
 .gradle/
+.jdk17/
+.jdk17.zip
 local.properties
 .idea/
 .DS_Store

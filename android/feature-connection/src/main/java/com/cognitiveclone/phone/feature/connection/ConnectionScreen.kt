@@ -48,9 +48,11 @@ fun ConnectionScreen(viewModel: ConnectionViewModel = hiltViewModel()) {
     val profile by viewModel.profile.collectAsStateWithLifecycle()
     val pairedDevices by viewModel.pairedBluetoothDevices.collectAsStateWithLifecycle()
 
-    // Refresh paired devices whenever the screen is first composed.
-    LaunchedEffect(Unit) {
-        viewModel.refreshPairedDevices()
+    // Wi-Fi and USB users do not need Bluetooth permission or paired-device access.
+    LaunchedEffect(profile.mode) {
+        if (profile.mode == ConnectionMode.BLUETOOTH) {
+            viewModel.refreshPairedDevices()
+        }
     }
 
     Scaffold { paddingValues ->

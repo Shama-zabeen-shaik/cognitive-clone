@@ -62,3 +62,26 @@ def test_arduino_distance_is_labeled_as_uncalibrated_proximity():
     assert evidence[0].label == "Proximity estimate"
     assert evidence[0].display_value == "55 cm · uncalibrated"
     assert "uncalibrated" in evidence[0].statement.lower()
+
+
+def test_phone_summary_remains_live_between_power_managed_publishes():
+    service = LiveStateService(MagicMock())
+    service.inference_backend.latency_stats.last_latency_ms = None
+    service.device_states = {
+        "phone": _state("phone", DeviceType.phone),
+        "watch": _state("watch", DeviceType.watch),
+    }
+
+    _, breakdown = service._confidence({}, {"phone": 240.0, "watch": 240.0})
+    contributions = service._device_contributions(
+        {},
+        {"phone": 240.0, "watch": 240.0},
+        {},
+    )
+    by_type = {item.device_type: item for item in contributions}
+
+    assert breakdown.fresh_modalities == 1
+    assert by_type["phone"].connected is True
+    assert by_type["phone"].status == "live"
+    assert by_type["watch"].connected is False
+    assert by_type["watch"].status == "stale"

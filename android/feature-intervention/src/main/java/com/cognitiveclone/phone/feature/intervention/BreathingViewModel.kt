@@ -48,7 +48,9 @@ class BreathingViewModel @Inject constructor(
     fun start(commandId: String) {
         if (activeCommandId == commandId) return
         activeCommandId = commandId
-        viewModelScope.launch { completeIntervention(commandId, CommandAckStatus.STARTED) }
+        if (!commandId.isLocalAction()) {
+            viewModelScope.launch { completeIntervention(commandId, CommandAckStatus.STARTED) }
+        }
 
         tickerJob?.cancel()
         tickerJob = viewModelScope.launch {
@@ -57,7 +59,9 @@ class BreathingViewModel @Inject constructor(
                 val snapshot = cycleState.snapshotAt(System.currentTimeMillis() - startedAtMs)
                 _uiState.update { it.copy(snapshot = snapshot) }
                 if (snapshot.isFinished) {
-                    completeIntervention(commandId, CommandAckStatus.COMPLETED)
+                    if (!commandId.isLocalAction()) {
+                        completeIntervention(commandId, CommandAckStatus.COMPLETED)
+                    }
                     break
                 }
                 delay(TICK_INTERVAL_MS)
@@ -68,7 +72,9 @@ class BreathingViewModel @Inject constructor(
     fun cancel() {
         val commandId = activeCommandId ?: return
         tickerJob?.cancel()
-        viewModelScope.launch { completeIntervention(commandId, CommandAckStatus.CANCELLED) }
+        if (!commandId.isLocalAction()) {
+            viewModelScope.launch { completeIntervention(commandId, CommandAckStatus.CANCELLED) }
+        }
         _uiState.update { it.copy(isCancelled = true) }
     }
 
@@ -76,3 +82,5 @@ class BreathingViewModel @Inject constructor(
         const val TICK_INTERVAL_MS = 50L
     }
 }
+
+private fun String.isLocalAction(): Boolean = startsWith("local-")

@@ -38,6 +38,7 @@ import java.util.Date
 @Composable
 fun InterventionsListScreen(
     onStartBreathing: (commandId: String) -> Unit,
+    onStartRecovery: (commandId: String) -> Unit,
     viewModel: InterventionsListViewModel = hiltViewModel(),
 ) {
     val items by viewModel.items.collectAsStateWithLifecycle()
@@ -61,7 +62,7 @@ fun InterventionsListScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(items, key = { it.interventionId }) { item ->
-                    InterventionRow(item, onStartBreathing)
+                    InterventionRow(item, onStartBreathing, onStartRecovery)
                 }
             }
         }
@@ -69,7 +70,11 @@ fun InterventionsListScreen(
 }
 
 @Composable
-private fun InterventionRow(item: InterventionListItemUiModel, onStartBreathing: (commandId: String) -> Unit) {
+private fun InterventionRow(
+    item: InterventionListItemUiModel,
+    onStartBreathing: (commandId: String) -> Unit,
+    onStartRecovery: (commandId: String) -> Unit,
+) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -81,6 +86,11 @@ private fun InterventionRow(item: InterventionListItemUiModel, onStartBreathing:
             if (item.showStartBreathingAction) {
                 Button(onClick = { onStartBreathing(item.interventionId) }) {
                     Text("Start breathing exercise")
+                }
+            }
+            if (item.showStartRecoveryAction) {
+                Button(onClick = { onStartRecovery(item.interventionId) }) {
+                    Text("Open Nori's recovery room")
                 }
             }
         }

@@ -11,6 +11,8 @@ data class InterventionListItemUiModel(
     val statusLabel: String,
     /** True only for the single most recent row when it's an actionable (not-yet-terminal) START_BREATHING command. */
     val showStartBreathingAction: Boolean,
+    /** True for the latest accepted/started music recovery command. */
+    val showStartRecoveryAction: Boolean,
 )
 
 /**
@@ -31,6 +33,9 @@ object InterventionListMapper {
                 statusLabel = InterventionStatusLabel.forStatus(entity.status),
                 showStartBreathingAction = isMostRecent &&
                     entity.commandType == CommandType.START_BREATHING.name &&
+                    InterventionStatusLabel.isActionable(entity.status),
+                showStartRecoveryAction = isMostRecent &&
+                    entity.commandType == CommandType.START_RECOVERY_MODE.name &&
                     InterventionStatusLabel.isActionable(entity.status),
             )
         }

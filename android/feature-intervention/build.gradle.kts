@@ -6,6 +6,13 @@ plugins {
     alias(libs.plugins.hilt.android)
 }
 
+val syncDesktopNoriSprite by tasks.registering(Copy::class) {
+    description = "Copies the dashboard's canonical Nori sprite into Android resources."
+    from(rootProject.file("../apps/seventh-sense-experience/public/pip-sprite.png"))
+    into(layout.buildDirectory.dir("generated/nori-sprite/res/drawable-nodpi"))
+    rename { "nori_desktop_sprite.png" }
+}
+
 android {
     namespace = "com.cognitiveclone.phone.feature.intervention"
     compileSdk = 36
@@ -22,6 +29,12 @@ android {
     buildFeatures {
         compose = true
     }
+
+    sourceSets.getByName("main").res.srcDir(layout.buildDirectory.dir("generated/nori-sprite/res"))
+}
+
+tasks.matching { it.name == "preBuild" }.configureEach {
+    dependsOn(syncDesktopNoriSprite)
 }
 
 kotlin {

@@ -11,10 +11,15 @@ written, persisted, or transmitted.
 from __future__ import annotations
 
 import argparse
+import array
 import json
 import math
+import os
+import re
 import signal
+import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -56,6 +61,93 @@ def _posture_variability(samples: list[float]) -> float:
         return 0.0
     mean = math.fsum(samples) / len(samples)
     return math.sqrt(math.fsum((sample - mean) ** 2 for sample in samples) / len(samples))
+
+
+class AudioLevelMonitor:
+    """Reduce the local microphone stream to one dBFS scalar per second.
+
+    PipeWire owns the board-specific microphone route. Raw samples exist only
+    inside the pipe between ``parec`` and this process and are immediately
+    discarded after the RMS calculation.
+    """
+
+    def __init__(self, source: str) -> None:
+        self.source = source
+        self.level_dbfs: float | None = None
+        self.sample_at = 0.0
+        self.error: str | None = None
+        self._stop = threading.Event()
+        self._lock = threading.Lock()
+        self._thread: threading.Thread | None = None
+        self._process: subprocess.Popen[bytes] | None = None
+
+    def start(self) -> None:
+        if not self.source:
+            return
+        self._thread = threading.Thread(target=self._run, name="rb3-audio-level", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        process = self._process
+        if process is not None and process.poll() is None:
+            process.terminate()
+        if self._thread is not None:
+            self._thread.join(timeout=3)
+
+    def snapshot(self) -> tuple[float | None, float, str | None]:
+        with self._lock:
+            return self.level_dbfs, self.sample_at, self.error
+
+    def _run(self) -> None:
+        command = [
+            "parec",
+            f"--device={self.source}",
+            "--raw",
+            "--rate=16000",
+            "--channels=1",
+            "--format=s16le",
+        ]
+        while not self._stop.is_set():
+            try:
+                self._process = subprocess.Popen(
+                    command,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    bufsize=0,
+                )
+                assert self._process.stdout is not None
+                while not self._stop.is_set():
+                    raw = self._process.stdout.read(32000)
+                    if len(raw) < 3200:
+                        raise RuntimeError("microphone stream ended")
+                    samples = array.array("h")
+                    samples.frombytes(raw[: len(raw) - (len(raw) % 2)])
+                    if sys.byteorder != "little":
+                        samples.byteswap()
+                    rms = math.sqrt(
+                        math.fsum(float(sample) * float(sample) for sample in samples)
+                        / max(1, len(samples))
+                    ) / 32768.0
+                    level = max(-96.0, min(0.0, 20.0 * math.log10(max(rms, 1e-9))))
+                    with self._lock:
+                        self.level_dbfs = level
+                        self.sample_at = time.monotonic()
+                        self.error = None
+            except (OSError, RuntimeError) as exc:
+                with self._lock:
+                    self.error = f"{type(exc).__name__}:{exc}"
+            finally:
+                process, self._process = self._process, None
+                if process is not None and process.poll() is None:
+                    process.terminate()
+                if process is not None:
+                    try:
+                        process.wait(timeout=2)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                if not self._stop.is_set():
+                    self._stop.wait(2)
 
 
 def _metadata_summary(value: Any) -> tuple[int, float]:
@@ -162,11 +254,14 @@ class LiveState:
     pose_detected: bool = False
     pose_keypoint_count: int = 0
     pose_confidence: float = 0.0
+    person_count: int = 0
+    person_count_confidence: float = 0.0
     slouch_score: float = 0.0
     head_forward_score: float = 0.0
     posture_samples: list[float] = field(default_factory=list, repr=False)
     env_sample_at: float = 0.0
     pose_sample_at: float = 0.0
+    people_sample_at: float = 0.0
     frames_captured: int = 0
     frames_discarded: int = 0
     previous_fingerprint: list[int] | None = field(default=None, repr=False)
@@ -182,6 +277,8 @@ class Rb3DeviceAgent:
         self.started_at = time.monotonic()
         self.last_error: str | None = None
         self.pose_shape_emitted = False
+        self.people_shape_emitted = False
+        self.audio = AudioLevelMonitor(args.audio_source)
 
     def build(self) -> None:
         source = _make("qtiqmmfsrc", "camera")
@@ -278,6 +375,59 @@ class Rb3DeviceAgent:
             ]
             elements.extend(pose_elements)
 
+        people_elements: list[Gst.Element] = []
+        if not self.args.no_people and os.path.exists(self.args.people_model):
+            people_queue = _make("queue", "people-queue")
+            people_queue.set_property("leaky", 2)
+            people_queue.set_property("max-size-buffers", 1)
+            people_rate = _make("videorate", "people-rate")
+            people_rate.set_property("drop-only", True)
+            people_rate_caps = _make("capsfilter", "people-rate-caps")
+            people_rate_caps.set_property(
+                "caps", Gst.Caps.from_string("video/x-raw,framerate=2/1")
+            )
+            people_converter = _make("qtimlvconverter", "people-converter")
+            people_inference = _make("qtimltflite", "people-inference")
+            people_inference.set_property("model", self.args.people_model)
+            people_inference.set_property("delegate", "external")
+            people_inference.set_property(
+                "external-delegate-path", "libQnnTFLiteDelegate.so"
+            )
+            people_delegate_options = Gst.Structure.new_empty("QNNExternalDelegate")
+            people_delegate_options.set_value("backend_type", "htp")
+            people_inference.set_property(
+                "external-delegate-options", people_delegate_options
+            )
+            people_postprocess = _make("qtimlpostprocess", "people-postprocess")
+            people_postprocess.set_property("module", "qpd")
+            people_postprocess.set_property("results", 10)
+            people_postprocess.set_property("labels", self.args.people_labels)
+            people_text_caps = _make("capsfilter", "people-text-caps")
+            people_text_caps.set_property("caps", Gst.Caps.from_string("text/x-raw"))
+            # qpd stores detections as Gst metadata. The parser materializes
+            # that metadata as UTF-8 JSON for the privacy-safe scalar counter
+            # below; without it the appsink buffer contains no labels.
+            people_parser = _make("qtimlmetaparser", "people-json-parser")
+            people_parser.set_property("module", "json")
+            people_sink = _make("appsink", "people-sink")
+            people_sink.set_property("emit-signals", True)
+            people_sink.set_property("max-buffers", 1)
+            people_sink.set_property("drop", True)
+            people_sink.set_property("sync", False)
+            people_sink.connect("new-sample", self._on_people_sample)
+            people_elements = [
+                people_queue,
+                people_rate,
+                people_rate_caps,
+                people_converter,
+                people_inference,
+                people_postprocess,
+                people_text_caps,
+                people_parser,
+                people_sink,
+            ]
+            elements.extend(people_elements)
+
         for element in elements:
             self.pipeline.add(element)
 
@@ -293,6 +443,8 @@ class Rb3DeviceAgent:
         )
         if pose_elements:
             _link(tee, *pose_elements)
+        if people_elements:
+            _link(tee, *people_elements)
 
         bus = self.pipeline.get_bus()
         bus.add_signal_watch()
@@ -376,6 +528,40 @@ class Rb3DeviceAgent:
             buffer.unmap(info)
         return Gst.FlowReturn.OK
 
+    def _on_people_sample(self, sink: Gst.Element) -> Gst.FlowReturn:
+        sample = sink.emit("pull-sample")
+        if sample is None:
+            return Gst.FlowReturn.ERROR
+        buffer = sample.get_buffer()
+        mapped, info = buffer.map(Gst.MapFlags.READ)
+        if not mapped:
+            return Gst.FlowReturn.ERROR
+        try:
+            text = bytes(info.data).decode("utf-8", errors="replace").strip("\x00")
+            # Qualcomm's qpd metadata contains one literal ``person`` label per
+            # accepted person box. No coordinates or boxes leave this process.
+            person_matches = re.findall(r"(?i)(?<![a-z])person(?![a-z])", text)
+            confidence_matches = re.findall(
+                r"(?i)person.*?confidence[^0-9]*([0-9]+(?:\.[0-9]+)?)", text
+            )
+            confidences = [
+                _bounded(float(value) / (100.0 if float(value) > 1.0 else 1.0))
+                for value in confidence_matches
+            ]
+            self.state.person_count = min(20, len(person_matches))
+            self.state.person_count_confidence = (
+                sum(confidences) / len(confidences)
+                if confidences
+                else (0.7 if person_matches else 1.0)
+            )
+            self.state.people_sample_at = time.monotonic()
+            if not self.people_shape_emitted:
+                emit({"type": "people_metadata_verified", "scalarOnly": True})
+                self.people_shape_emitted = True
+        finally:
+            buffer.unmap(info)
+        return Gst.FlowReturn.OK
+
     def _on_bus_message(
         self, _bus: Gst.Bus, message: Gst.Message
     ) -> None:
@@ -397,6 +583,9 @@ class Rb3DeviceAgent:
         now = time.monotonic()
         env_fresh = now - self.state.env_sample_at <= 2.5
         pose_fresh = now - self.state.pose_sample_at <= 3.0
+        people_fresh = now - self.state.people_sample_at <= 3.0
+        sound_level, audio_sample_at, audio_error = self.audio.snapshot()
+        audio_fresh = sound_level is not None and now - audio_sample_at <= 4.0
         invariant = self.state.frames_captured == self.state.frames_discarded
 
         # Do not publish startup placeholders. Four environmental samples are
@@ -415,7 +604,12 @@ class Rb3DeviceAgent:
                 "ambientBrightness": round(self.state.ambient_brightness, 6),
                 "motionLoad": round(self.state.motion_load, 6),
                 "presenceDetected": bool(
-                    pose_fresh and self.state.pose_detected
+                    (people_fresh and self.state.person_count > 0)
+                    or (pose_fresh and self.state.pose_detected)
+                ),
+                "personCount": self.state.person_count if people_fresh else 0,
+                "personCountConfidence": round(
+                    self.state.person_count_confidence if people_fresh else 0.0, 6
                 ),
                 "personPresentRatio": round(
                     self.state.pose_confidence if pose_fresh else 0.0, 6
@@ -432,6 +626,8 @@ class Rb3DeviceAgent:
                     _posture_variability(self.state.posture_samples) if pose_fresh else 0.0,
                     6,
                 ),
+                "soundLevelDbfs": round(sound_level, 3) if audio_fresh else None,
+                "soundAvailable": bool(audio_fresh),
                 "frameCaptured": env_fresh,
                 "frameDiscarded": bool(env_fresh and invariant),
                 "frameDiscardInvariantHolds": invariant,
@@ -445,6 +641,7 @@ class Rb3DeviceAgent:
                     6,
                 ),
                 "error": self.last_error,
+                "audioError": audio_error,
             }
         )
         self.events_emitted += 1
@@ -455,12 +652,15 @@ class Rb3DeviceAgent:
 
     def run(self) -> int:
         self.build()
+        self.audio.start()
         emit(
             {
                 "type": "ready",
                 "device": "rb3gen2-vision-kit",
                 "camera": self.args.camera,
                 "poseEnabled": not self.args.no_pose,
+                "peopleCountingEnabled": not self.args.no_people,
+                "audioLevelEnabled": bool(self.args.audio_source),
                 "privacy": "capture-derive-discard; scalar-output-only",
             }
         )
@@ -473,6 +673,7 @@ class Rb3DeviceAgent:
             self.loop.run()
         finally:
             self.pipeline.set_state(Gst.State.NULL)
+            self.audio.stop()
         return 1 if self.last_error else 0
 
 
@@ -482,6 +683,16 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--interval", type=float, default=1.0)
     parser.add_argument("--max-events", type=int, default=0)
     parser.add_argument("--no-pose", action="store_true")
+    parser.add_argument("--no-people", action="store_true")
+    parser.add_argument(
+        "--people-model", default="/opt/models/foot_track_net.tflite"
+    )
+    parser.add_argument(
+        "--people-labels", default="/opt/models/foot_track_net_labels.txt"
+    )
+    parser.add_argument(
+        "--audio-source", default="pal_source_speaker_mic"
+    )
     parser.add_argument(
         "--pose-model",
         default="/data/seventh-sense-rb3/models/hrnet_pose_quantized.tflite",
