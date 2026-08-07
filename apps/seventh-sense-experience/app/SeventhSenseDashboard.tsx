@@ -234,10 +234,12 @@ function NowView({ state, contributors, feedback, onReasoning, onDevice, onFeedb
 
 function StateAvatar({ score, state }: { score: number; state: ExperienceState["cognitiveState"] }) {
   const expression = state === "Recovering" ? "relieved" : score >= 72 ? "concerned" : score >= 52 ? "alert" : "calm";
-  const label = expression === "concerned" ? "Pip looks gently concerned" : expression === "alert" ? "Pip is attentive" : expression === "relieved" ? "Pip looks relieved" : "Pip looks calm";
-  return <div className={`state-avatar mascot ${expression}`} role="img" aria-label={`${label} based on the current estimated load`}>
-    <span className="mascot-sprite" aria-hidden="true" />
-    <small>Pip</small>
+  const label = expression === "concerned" ? "Nori looks gently concerned" : expression === "alert" ? "Nori is attentive" : expression === "relieved" ? "Nori looks relieved" : "Nori looks calm";
+  const message = expression === "concerned" ? "A small pause could help." : expression === "alert" ? "Let’s make a little room." : expression === "relieved" ? "Nice — things are easing." : "You’re in a steady rhythm.";
+  return <div className={`state-avatar mascot ${expression}`}>
+    <span className={`nori-callout ${expression}`} key={expression} aria-live="polite"><b>Nori says</b><strong>{message}</strong></span>
+    <span className="mascot-sprite" role="img" aria-label={`${label} based on the current estimated load`} />
+    <small>Nori</small>
   </div>;
 }
 
