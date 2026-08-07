@@ -5,6 +5,7 @@ import { defineConfig } from "vite";
 // Production builds continue to use vite.config.ts with the Cloudflare plugin.
 export default defineConfig({
   root: "local-preview",
+  publicDir: "../public",
   plugins: [react()],
   server: {
     host: "127.0.0.1",
