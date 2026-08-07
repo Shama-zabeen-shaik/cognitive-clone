@@ -7,17 +7,26 @@ import {
   normalizeDashboardEnvelope,
   rankContributors,
   scenarios,
+  triggerSnapshots,
   withDeviceStatus,
   type CommandStatus,
   type Contributor,
   type Device,
   type DeviceId,
   type ExperienceState,
+  type TriggerSnapshot,
 } from "./state-model";
 
-type Tab = "now" | "insights";
+type Tab = "now" | "triggers" | "insights";
 type Sheet = "settings" | "reasoning" | "demo" | null;
 type PrivacySettings = { watch: boolean; rb3: boolean; arduino: boolean; phone: boolean; proactive: boolean };
+type UserProfile = { displayName: string; recoveryStyle: "Quiet" | "Movement" | "Music" | "Social"; defaultActions: Record<string, boolean> };
+
+const defaultProfile: UserProfile = {
+  displayName: "Seventh Sense user",
+  recoveryStyle: "Quiet",
+  defaultActions: { breathing: true, movement: true, lighting: true, music: false, social: false },
+};
 
 const iconPaths: Record<string, React.ReactNode> = {
   spark: <><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><path d="m5.6 5.6 2.8 2.8m7.2 7.2 2.8 2.8m0-12.8-2.8 2.8m-7.2 7.2-2.8 2.8"/></>,
@@ -84,8 +93,19 @@ export default function SeventhSenseDashboard() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
   const [privacy, setPrivacy] = useState({ watch: true, rb3: true, arduino: true, phone: true, proactive: true });
+  const [profile, setProfile] = useState<UserProfile>(defaultProfile);
   const [commands, setCommands] = useState<Record<DeviceId, CommandStatus>>({ phone: "Preparing", watch: "Preparing", laptop: "Preparing", rb3: "Preparing", arduino: "Preparing" });
   const connection = useLiveAdapter(state, setState);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("seventh-sense-profile");
+      if (saved) {
+        const timer = window.setTimeout(() => setProfile({ ...defaultProfile, ...JSON.parse(saved) as UserProfile }), 0);
+        return () => window.clearTimeout(timer);
+      }
+    } catch { /* Keep safe defaults when local profile data is unavailable. */ }
+  }, []);
 
   const contributors = useMemo(() => rankContributors(state.contributors).slice(0, 3), [state.contributors]);
   const connectedCount = state.devices.filter(item => item.status === "connected").length;
@@ -126,6 +146,7 @@ export default function SeventhSenseDashboard() {
         </button>
         <nav aria-label="Primary navigation">
           <button className={tab === "now" ? "active" : ""} aria-current={tab === "now" ? "page" : undefined} onClick={() => setTab("now")}>Now</button>
+          <button className={tab === "triggers" ? "active" : ""} aria-current={tab === "triggers" ? "page" : undefined} onClick={() => setTab("triggers")}>Triggers</button>
           <button className={tab === "insights" ? "active" : ""} aria-current={tab === "insights" ? "page" : undefined} onClick={() => setTab("insights")}>Insights</button>
         </nav>
         <div className="top-actions">
@@ -146,26 +167,24 @@ export default function SeventhSenseDashboard() {
             contributors={contributors}
             feedback={feedback}
             onReasoning={() => setSheet("reasoning")}
-            onStart={startRecovery}
-            onAlternative={() => setState(current => ({ ...current, recommendation: current.recommendation.profile === "quiet" ? scenarios.social.recommendation : scenarios.high.recommendation }))}
             onDevice={setDevice}
             onFeedback={setFeedback}
           />
-        ) : <InsightsView />}
+        ) : tab === "triggers" ? <TriggersView triggers={triggerSnapshots} onRepeat={startRecovery} /> : <InsightsView />}
       </div>
 
       {activeRecovery && <RecoveryMode state={state} seconds={secondsLeft} commands={commands} onCancel={() => setActiveRecovery(false)} onComplete={completeRecovery} />}
       {sheet === "reasoning" && <ReasoningSheet state={state} onClose={() => setSheet(null)} />}
-      {sheet === "settings" && <SettingsSheet paused={paused} setPaused={setPaused} privacy={privacy} setPrivacy={setPrivacy} onDemo={() => setSheet("demo")} onClose={() => setSheet(null)} />}
+      {sheet === "settings" && <SettingsSheet paused={paused} setPaused={setPaused} privacy={privacy} setPrivacy={setPrivacy} profile={profile} setProfile={setProfile} onDemo={() => setSheet("demo")} onClose={() => setSheet(null)} />}
       {sheet === "demo" && <DemoSheet state={state} onScenario={loadScenario} onState={setState} onClose={() => setSheet(null)} />}
       {device && <DeviceSheet device={device} onClose={() => setDevice(null)} />}
     </main>
   );
 }
 
-function NowView({ state, contributors, feedback, onReasoning, onStart, onAlternative, onDevice, onFeedback }: {
+function NowView({ state, contributors, feedback, onReasoning, onDevice, onFeedback }: {
   state: ExperienceState; contributors: Contributor[]; feedback: string | null;
-  onReasoning: () => void; onStart: () => void; onAlternative: () => void; onDevice: (device: Device) => void; onFeedback: (feedback: string) => void;
+  onReasoning: () => void; onDevice: (device: Device) => void; onFeedback: (feedback: string) => void;
 }) {
   const circumference = 2 * Math.PI * 70;
   const hasRecovery = state.beforeScore !== undefined;
@@ -177,9 +196,12 @@ function NowView({ state, contributors, feedback, onReasoning, onStart, onAltern
         <p className="hero-summary">{state.summary}</p>
         <div className="hero-meta"><span><b>{state.confidence}%</b> confidence</span><span><b>{state.trend === "rising" ? "Rising" : state.trend === "falling" ? "Easing" : "Steady"}</b> trend</span><span>Updated {state.updatedAt.toLowerCase()}</span></div>
       </div>
-      <div className="load-orbit" aria-label={`Estimated cognitive load ${state.score} out of 100`}>
-        <svg viewBox="0 0 168 168" role="img" aria-hidden="true"><circle className="orbit-track" cx="84" cy="84" r="70"/><circle className="orbit-progress" cx="84" cy="84" r="70" strokeDasharray={circumference} strokeDashoffset={circumference * (1 - state.score / 100)}/></svg>
-        <div><strong>{state.score}</strong><span>estimated load</span></div>
+      <div className="state-visuals">
+        <StateAvatar score={state.score} state={state.cognitiveState} />
+        <div className="load-orbit" aria-label={`Estimated cognitive load ${state.score} out of 100`}>
+          <svg viewBox="0 0 168 168" role="img" aria-hidden="true"><circle className="orbit-track" cx="84" cy="84" r="70"/><circle className="orbit-progress" cx="84" cy="84" r="70" strokeDasharray={circumference} strokeDashoffset={circumference * (1 - state.score / 100)}/></svg>
+          <div><strong>{state.score}</strong><span>estimated load</span></div>
+        </div>
       </div>
     </section>
 
@@ -188,16 +210,11 @@ function NowView({ state, contributors, feedback, onReasoning, onStart, onAltern
     <section className="section-block" aria-labelledby="why-title">
       <div className="section-heading"><div><p className="eyebrow">Why</p><h2 id="why-title">What is influencing this?</h2></div><button className="text-button" onClick={onReasoning}>See how this was calculated <Icon name="chevron" size={16}/></button></div>
       <div className="contributors-grid">
-        {contributors.map((item, index) => <article className="contributor-card" key={item.id}>
-          <div className="contributor-index">0{index + 1}</div><div className="contributor-copy"><div className="card-kicker"><span>{sourceLabel(item.devices)}</span><span>{item.kind}</span></div><h3>{item.title}</h3><p>{item.detail}</p><div className="chips"><span className={`influence ${item.influence.toLowerCase()}`}>{item.influence} influence</span><span>{item.freshness}</span><span>{item.quality}% quality</span></div></div>
+        {contributors.map(item => <article className="contributor-card compact" key={item.id}>
+          <div className="card-kicker"><span>{sourceLabel(item.devices)}</span><span>{item.kind}</span></div><strong className="contributor-value">{item.value}</strong><h3>{item.title}</h3><p>{item.detail}</p><div className="chips"><span className={`influence ${item.influence.toLowerCase()}`}>{item.influence}</span><span>{item.freshness}</span><span>{item.quality}%</span></div>
         </article>)}
       </div>
     </section>
-
-    {!hasRecovery && <section className="recommendation" aria-labelledby="recommendation-title">
-      <div className="recommendation-lead"><p className="eyebrow">Recommended action</p><span className="duration">{state.recommendation.duration} sec</span><h2 id="recommendation-title">{state.recommendation.name}</h2><p className="purpose">{state.recommendation.purpose}</p><p className="reason">{state.recommendation.reason}</p><div className="recommendation-actions"><button className="primary-button" onClick={onStart}>Start now <Icon name="arrow" size={17}/></button><button className="secondary-button" onClick={onAlternative}>Choose another</button><button className="quiet-button">Snooze</button><button className="quiet-button">Not now</button></div><button className="feedback-link">Not a good suggestion</button></div>
-      <div className="orchestration"><p className="eyebrow">Devices involved</p>{state.recommendation.actions.map(action => <div className="action-row" key={action.device}><span className="device-glyph">{deviceName(action.device).slice(0, 1)}</span><div><strong>{deviceName(action.device)}</strong><small>{action.label}</small></div><span className="ready-dot">Ready</span></div>)}</div>
-    </section>}
 
     {hasRecovery && <FeedbackCard feedback={feedback} onFeedback={onFeedback} noImprovement={state.noImprovement} />}
 
@@ -208,6 +225,47 @@ function NowView({ state, contributors, feedback, onReasoning, onStart, onAltern
 
     <footer><span>Seventh Sense offers observations, not diagnoses.</span><span>Raw camera and content data are not retained.</span></footer>
   </>;
+}
+
+function StateAvatar({ score, state }: { score: number; state: ExperienceState["cognitiveState"] }) {
+  const expression = score >= 72 ? "concerned" : score >= 52 ? "alert" : state === "Recovering" ? "relieved" : "calm";
+  const label = expression === "concerned" ? "Snap looks concerned" : expression === "alert" ? "Snap is attentive" : expression === "relieved" ? "Snap looks relieved" : "Snap looks calm";
+  return <div className={`state-avatar ${expression}`} role="img" aria-label={`${label} based on the current estimated load`}>
+    <span className="avatar-antenna"><i /></span>
+    <span className="avatar-face"><i className="eye left"/><i className="eye right"/><i className="brow left"/><i className="brow right"/><i className="mouth"/></span>
+    <small>Snap</small>
+  </div>;
+}
+
+function TriggersView({ triggers, onRepeat }: { triggers: TriggerSnapshot[]; onRepeat: () => void }) {
+  const [selectedId, setSelectedId] = useState(triggers[0].id);
+  const selected = triggers.find(trigger => trigger.id === selectedId) ?? triggers[0];
+  const outcome = selected.actionOutcome;
+  const reduction = outcome ? outcome.beforeLoad - outcome.afterLoad : 0;
+  return <div className="triggers-view">
+    <section className="triggers-intro">
+      <div><p className="eyebrow">Trigger snapshots</p><h1>What happened at the moment support was considered.</h1><p>Each snapshot preserves the estimated load, contributing evidence, and available sensor values at that time. It does not change as the live NOW view updates.</p></div>
+      <div className="trigger-count"><strong>{triggers.length}</strong><span>captured today</span></div>
+    </section>
+    <div className="trigger-layout">
+      <aside className="trigger-list" aria-label="Captured triggers">
+        {triggers.map(trigger => <button key={trigger.id} className={selected.id === trigger.id ? "active" : ""} onClick={() => setSelectedId(trigger.id)}>
+          <span>{trigger.occurredAt}</span><strong>{trigger.title}</strong><small>{trigger.state}</small><b>{trigger.load}</b>
+        </button>)}
+      </aside>
+      <section className="trigger-detail" aria-live="polite">
+        <header className="trigger-detail-header"><div><p className="eyebrow">{selected.occurredAt}</p><h2>{selected.title}</h2><p>{selected.summary}</p></div><div className="snapshot-load"><strong>{selected.load}</strong><span>load at trigger</span><small>{selected.confidence}% confidence</small></div></header>
+
+        <div className="trigger-section"><div className="trigger-section-title"><div><p className="eyebrow">Why it triggered</p><h3>Evidence present at that moment</h3></div><span>Top {selected.causes.length} factors</span></div><div className="cause-blocks">{selected.causes.map(cause => <article key={cause.id}><span>{sourceLabel(cause.devices)}</span><strong>{cause.value}</strong><h4>{cause.title}</h4><p>{cause.detail}</p><small>{cause.influence} influence · {cause.quality}% quality</small></article>)}</div></div>
+
+        <div className="trigger-section"><div className="trigger-section-title"><div><p className="eyebrow">Captured sensor data</p><h3>The available snapshot</h3></div><span>{selected.sensors.length} signals</span></div><div className="sensor-snapshot">{selected.sensors.map(sensor => <div key={`${sensor.device}-${sensor.label}`}><span className="device-glyph">{deviceName(sensor.device).slice(0,1)}</span><span><strong>{sensor.label}</strong><small>{deviceName(sensor.device)} · {sensor.kind}</small></span><b>{sensor.value}</b><em className={sensor.quality === 0 ? "unavailable" : ""}>{sensor.quality === 0 ? "Unavailable" : `${sensor.quality}% quality`}</em></div>)}</div></div>
+
+        <div className="trigger-section action-outcome"><div className="trigger-section-title"><div><p className="eyebrow">Action & observed change</p><h3>{outcome ? outcome.name : "No action was suggested"}</h3></div>{outcome && <span className="helpful-badge">{outcome.userFeedback}</span>}</div>
+          {outcome ? <><div className="outcome-summary"><div><small>Load at trigger</small><strong>{outcome.beforeLoad}</strong></div><Icon name="arrow"/><div><small>After observation</small><strong>{outcome.afterLoad}</strong></div><div className="reduction"><strong>−{reduction}</strong><span>estimated-load points</span></div></div><p className="causality-note">{outcome.assessment}</p><div className="physiology-grid">{outcome.physiologicalChanges.map(change => <article key={change.label}><span>{deviceName(change.device)}</span><h4>{change.label}</h4><div><small>{change.before}</small><Icon name="arrow" size={15}/><strong>{change.after}</strong></div><b>{change.change}</b></article>)}</div><ul className="contextual-changes">{outcome.contextualChanges.map(change => <li key={change}><Icon name="check" size={15}/>{change}</li>)}</ul><button className="secondary-button repeat-action" onClick={onRepeat}>Use this action again</button></> : <div className="empty-outcome"><p>Confidence was too low to support a proactive recommendation. The event remains available for review without filling in missing watch data.</p></div>}
+        </div>
+      </section>
+    </div>
+  </div>;
 }
 
 function RecoveryMode({ state, seconds, commands, onCancel, onComplete }: { state: ExperienceState; seconds: number; commands: Record<DeviceId, CommandStatus>; onCancel: () => void; onComplete: () => void }) {
@@ -253,9 +311,28 @@ function DeviceSheet({ device, onClose }: { device: Device; onClose: () => void 
   return <SheetShell title={device.name} eyebrow="Device detail" onClose={onClose}><div className="device-detail-status"><span className={`connection-dot ${device.status}`}/><div><strong>{device.status} · {device.mode}</strong><small>Updated {device.freshness}</small></div></div><p className="sheet-intro">{device.role}. {device.privacy}.</p><h3 className="subheading">Available signals</h3><div className="signal-list">{device.signals.map(signal => <div key={signal.label}><div><strong>{signal.label}</strong><small>{signal.kind} · {signal.quality}% quality</small></div><span>{signal.value}</span><button className={`switch ${enabled[signal.label] ? "on" : ""}`} aria-label={`${enabled[signal.label] ? "Disable" : "Enable"} ${signal.label}`} aria-pressed={enabled[signal.label]} onClick={() => setEnabled(current => ({...current,[signal.label]:!current[signal.label]}))}><i/></button></div>)}</div><div className="privacy-note"><strong>Privacy state</strong><p>{device.privacy}. You can pause individual derived signals above without disconnecting the device.</p></div></SheetShell>;
 }
 
-function SettingsSheet({ paused, setPaused, privacy, setPrivacy, onDemo, onClose }: { paused: boolean; setPaused: (v: boolean) => void; privacy: PrivacySettings; setPrivacy: React.Dispatch<React.SetStateAction<PrivacySettings>>; onDemo: () => void; onClose: () => void }) {
+function SettingsSheet({ paused, setPaused, privacy, setPrivacy, profile, setProfile, onDemo, onClose }: { paused: boolean; setPaused: (v: boolean) => void; privacy: PrivacySettings; setPrivacy: React.Dispatch<React.SetStateAction<PrivacySettings>>; profile: UserProfile; setProfile: React.Dispatch<React.SetStateAction<UserProfile>>; onDemo: () => void; onClose: () => void }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(profile);
   const permissionRows: Array<{ id: keyof PrivacySettings; label: string; hint: string }> = [{id:"watch",label:"Watch haptics",hint:"Gentle breathing and movement cues"},{id:"arduino",label:"Arduino lighting",hint:"Ambient pixel interventions"},{id:"phone",label:"Phone suggestions",hint:"Never calls without confirmation"},{id:"rb3",label:"RB3 camera features",hint:"On-device processing; no raw video retained"}];
-  return <SheetShell title="Your controls" eyebrow="Privacy & preferences" onClose={onClose}><button className={`pause-control ${paused ? "paused" : ""}`} onClick={() => setPaused(!paused)}><Icon name={paused ? "spark" : "pause"}/><span><strong>{paused ? "Resume sensing" : "Pause sensing"}</strong><small>{paused ? "Continue receiving privacy-safe features" : "Stop new signals and estimates"}</small></span></button><h3 className="subheading">Device permissions</h3><div className="settings-list">{permissionRows.map(item => <div key={item.id}><span><strong>{item.label}</strong><small>{item.hint}</small></span><button className={`switch ${privacy[item.id] ? "on" : ""}`} aria-pressed={privacy[item.id]} aria-label={`Toggle ${item.label}`} onClick={() => setPrivacy(current => ({...current,[item.id]:!current[item.id]}))}><i/></button></div>)}</div><h3 className="subheading">Recovery preference</h3><div className="choice-grid"><button className="selected">Quiet</button><button>Movement</button><button>Music</button><button>Social support</button></div><div className="settings-links"><button>Data retention <span>30 days</span></button><button>Trusted contacts <span>Maya · user selected</span></button><button>Download derived data <Icon name="chevron" size={15}/></button><button>Delete local data <Icon name="chevron" size={15}/></button></div><button className="developer-link" onClick={onDemo}>Open demo & developer controls</button></SheetShell>;
+  const actionRows = [{id:"breathing",label:"Guided breathing",hint:"Watch haptics and an optional visual guide"},{id:"movement",label:"Movement break",hint:"A short stand, stretch or walk"},{id:"lighting",label:"Ambient lighting",hint:"Arduino pixels follow your preferred pattern"},{id:"music",label:"Music",hint:"Offer a user-selected playlist"},{id:"social",label:"Social support",hint:"Offer a trusted-contact suggestion; never auto-call"}];
+  const saveProfile = () => {
+    setProfile(draft);
+    try { window.localStorage.setItem("seventh-sense-profile", JSON.stringify(draft)); } catch { /* Preferences remain available for this session. */ }
+    setEditing(false);
+  };
+  return <SheetShell title="Your controls" eyebrow="Profile, privacy & preferences" onClose={onClose}>
+    <section className="profile-card">
+      <div className="profile-heading"><span className="profile-avatar">{draft.displayName.slice(0,1).toUpperCase()}</span><div><p className="eyebrow">User profile</p><h3>{editing ? "Edit your defaults" : draft.displayName}</h3></div><button className="text-button" onClick={() => editing ? saveProfile() : setEditing(true)}>{editing ? "Save profile" : "Edit"}</button></div>
+      <label><span>Display name</span><input value={draft.displayName} disabled={!editing} onChange={event => setDraft(current => ({...current,displayName:event.target.value}))}/></label>
+      <label><span>Preferred recovery style</span><select value={draft.recoveryStyle} disabled={!editing} onChange={event => setDraft(current => ({...current,recoveryStyle:event.target.value as UserProfile["recoveryStyle"]}))}>{["Quiet","Movement","Music","Social"].map(option => <option key={option}>{option}</option>)}</select></label>
+      <div className="profile-actions"><span>Default actions Seventh Sense may recommend</span>{actionRows.map(action => <button key={action.id} disabled={!editing} className={draft.defaultActions[action.id] ? "selected" : ""} aria-pressed={draft.defaultActions[action.id]} onClick={() => setDraft(current => ({...current,defaultActions:{...current.defaultActions,[action.id]:!current.defaultActions[action.id]}}))}><span><strong>{action.label}</strong><small>{action.hint}</small></span><Icon name={draft.defaultActions[action.id] ? "check" : "close"} size={16}/></button>)}</div>
+      <p className="profile-note">You can change these choices at any time. Potentially intrusive actions still require confirmation.</p>
+    </section>
+    <button className={`pause-control ${paused ? "paused" : ""}`} onClick={() => setPaused(!paused)}><Icon name={paused ? "spark" : "pause"}/><span><strong>{paused ? "Resume sensing" : "Pause sensing"}</strong><small>{paused ? "Continue receiving privacy-safe features" : "Stop new signals and estimates"}</small></span></button>
+    <h3 className="subheading">Device permissions</h3><div className="settings-list">{permissionRows.map(item => <div key={item.id}><span><strong>{item.label}</strong><small>{item.hint}</small></span><button className={`switch ${privacy[item.id] ? "on" : ""}`} aria-pressed={privacy[item.id]} aria-label={`Toggle ${item.label}`} onClick={() => setPrivacy(current => ({...current,[item.id]:!current[item.id]}))}><i/></button></div>)}</div>
+    <div className="settings-links"><button>Data retention <span>30 days</span></button><button>Trusted contacts <span>Maya · user selected</span></button><button>Download derived data <Icon name="chevron" size={15}/></button><button>Delete local data <Icon name="chevron" size={15}/></button></div><button className="developer-link" onClick={onDemo}>Open demo & developer controls</button>
+  </SheetShell>;
 }
 
 function DemoSheet({ state, onScenario, onState, onClose }: { state: ExperienceState; onScenario: (key: keyof typeof scenarios) => void; onState: React.Dispatch<React.SetStateAction<ExperienceState>>; onClose: () => void }) {

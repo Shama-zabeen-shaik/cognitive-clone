@@ -64,6 +64,36 @@ export interface ExperienceState {
   noImprovement?: boolean;
 }
 
+export interface TriggerSensorSnapshot {
+  device: DeviceId;
+  label: string;
+  value: string;
+  kind: "Measured" | "Derived";
+  quality: number;
+}
+
+export interface TriggerSnapshot {
+  id: string;
+  occurredAt: string;
+  title: string;
+  state: CognitiveState;
+  load: number;
+  confidence: number;
+  summary: string;
+  causes: Contributor[];
+  sensors: TriggerSensorSnapshot[];
+  actionOutcome: null | {
+    name: string;
+    duration: string;
+    beforeLoad: number;
+    afterLoad: number;
+    assessment: string;
+    userFeedback: string;
+    physiologicalChanges: Array<{ label: string; before: string; after: string; change: string; device: DeviceId }>;
+    contextualChanges: string[];
+  };
+}
+
 const deviceNames: Record<DeviceId, string> = {
   phone: "Galaxy S25 Ultra",
   watch: "Galaxy Watch7",
@@ -190,6 +220,91 @@ export const scenarios: Record<string, ExperienceState> = {
     recoverySignals: ["Heart-rate trend remains above baseline", "Screen distance improved slightly", "Context switching remains elevated"], contributors: highContributors, devices: baseDevices, recommendation: quietRecommendation,
   },
 };
+
+export const triggerSnapshots: TriggerSnapshot[] = [
+  {
+    id: "trigger-2026-08-07-1414",
+    occurredAt: "Today · 2:14 PM",
+    title: "High-load pattern detected",
+    state: "High cognitive load",
+    load: 78,
+    confidence: 89,
+    summary: "A sustained work session, higher heart-rate trend with low activity, and frequent switching crossed your configured support threshold.",
+    causes: highContributors.slice(0, 3),
+    sensors: [
+      { device: "watch", label: "Heart-rate vs baseline", value: "+18 bpm", kind: "Derived", quality: 91 },
+      { device: "watch", label: "Activity level", value: "Low · 68 min still", kind: "Derived", quality: 94 },
+      { device: "laptop", label: "Continuous session", value: "96 min", kind: "Measured", quality: 100 },
+      { device: "laptop", label: "Context switches", value: "14 / 10 min", kind: "Derived", quality: 96 },
+      { device: "phone", label: "Currently in call", value: "No", kind: "Measured", quality: 100 },
+      { device: "rb3", label: "Posture deviation", value: "16%", kind: "Derived", quality: 78 },
+      { device: "arduino", label: "Screen distance", value: "34 cm", kind: "Measured", quality: 98 },
+      { device: "arduino", label: "Temperature · humidity", value: "29.1°C · 57%", kind: "Measured", quality: 97 },
+    ],
+    actionOutcome: {
+      name: "Quiet guided reset",
+      duration: "60 seconds",
+      beforeLoad: 78,
+      afterLoad: 52,
+      assessment: "The estimated load decreased during the observation window after the reset. This is an observed association, not proof that the action caused the change.",
+      userFeedback: "Helpful",
+      physiologicalChanges: [
+        { label: "Heart-rate vs baseline", before: "+18 bpm", after: "+7 bpm", change: "11 bpm closer", device: "watch" },
+        { label: "Stillness duration", before: "68 min", after: "0 min", change: "Movement reset", device: "watch" },
+        { label: "Screen distance", before: "34 cm", after: "51 cm", change: "+17 cm", device: "arduino" },
+      ],
+      contextualChanges: ["Work switching fell from 14 to 6 per 10 minutes", "Environmental movement remained elevated", "Phone remained out of a call"],
+    },
+  },
+  {
+    id: "trigger-2026-08-07-1108",
+    occurredAt: "Today · 11:08 AM",
+    title: "Load began rising",
+    state: "Load rising",
+    load: 64,
+    confidence: 84,
+    summary: "Low movement and a long screen session persisted while the workspace became warmer.",
+    causes: [highContributors[0], highContributors[1], highContributors[4]],
+    sensors: [
+      { device: "watch", label: "Heart-rate vs baseline", value: "+12 bpm", kind: "Derived", quality: 88 },
+      { device: "watch", label: "Activity level", value: "Low", kind: "Derived", quality: 93 },
+      { device: "laptop", label: "Continuous session", value: "81 min", kind: "Measured", quality: 100 },
+      { device: "arduino", label: "Screen distance", value: "38 cm", kind: "Measured", quality: 98 },
+      { device: "arduino", label: "Temperature · humidity", value: "28.8°C · 56%", kind: "Measured", quality: 97 },
+      { device: "rb3", label: "Scene movement", value: "Moderate", kind: "Derived", quality: 81 },
+    ],
+    actionOutcome: {
+      name: "Two-minute movement break",
+      duration: "2 minutes",
+      beforeLoad: 64,
+      afterLoad: 50,
+      assessment: "The estimate moved toward the focused range after the break; several signals changed together.",
+      userFeedback: "Somewhat helpful",
+      physiologicalChanges: [
+        { label: "Heart-rate vs baseline", before: "+12 bpm", after: "+6 bpm", change: "6 bpm closer", device: "watch" },
+        { label: "Activity level", before: "Low", after: "Moderate", change: "Movement detected", device: "watch" },
+      ],
+      contextualChanges: ["A meaningful screen break was recorded", "Screen distance returned to 48 cm"],
+    },
+  },
+  {
+    id: "trigger-2026-08-07-0902",
+    occurredAt: "Today · 9:02 AM",
+    title: "Incomplete context",
+    state: "Insufficient information",
+    load: 41,
+    confidence: 48,
+    summary: "The watch was unavailable, so the system preserved the event but did not offer a proactive action.",
+    causes: [highContributors[0], highContributors[2]],
+    sensors: [
+      { device: "watch", label: "Heart-rate trend", value: "Unavailable", kind: "Derived", quality: 0 },
+      { device: "laptop", label: "Continuous session", value: "54 min", kind: "Measured", quality: 100 },
+      { device: "phone", label: "Calendar load", value: "Heavy", kind: "Derived", quality: 90 },
+      { device: "arduino", label: "Screen distance", value: "46 cm", kind: "Measured", quality: 98 },
+    ],
+    actionOutcome: null,
+  },
+];
 
 export function rankContributors(items: Contributor[]): Contributor[] {
   const rank = { Strong: 3, Moderate: 2, Low: 1 };

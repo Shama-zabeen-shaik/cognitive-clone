@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeDashboardEnvelope, rankContributors, scenarios, withDeviceStatus } from "../app/state-model.ts";
+import { normalizeDashboardEnvelope, rankContributors, scenarios, triggerSnapshots, withDeviceStatus } from "../app/state-model.ts";
 
 test("ranks the strongest, highest-quality contributors first", () => {
   const ranked = rankContributors(scenarios.high.contributors);
@@ -53,4 +53,21 @@ test("all deterministic stories retain all five ecosystem devices", () => {
     assert.equal(scenario.devices.length, 5);
     assert.deepEqual(scenario.devices.map(item => item.id), ["phone", "watch", "laptop", "rb3", "arduino"]);
   }
+});
+
+test("trigger snapshots preserve load, causes, and sensor data at event time", () => {
+  const trigger = triggerSnapshots[0];
+  assert.equal(trigger.load, 78);
+  assert.equal(trigger.causes.length, 3);
+  assert.ok(trigger.sensors.some(sensor => sensor.device === "arduino" && sensor.label === "Screen distance"));
+  assert.ok(trigger.sensors.some(sensor => sensor.device === "watch" && sensor.label === "Heart-rate vs baseline"));
+});
+
+test("action outcomes quantify observed physiological change without inventing success", () => {
+  const helped = triggerSnapshots[0].actionOutcome;
+  assert.equal((helped?.beforeLoad ?? 0) - (helped?.afterLoad ?? 0), 26);
+  assert.ok((helped?.physiologicalChanges.length ?? 0) >= 3);
+  assert.match(helped?.assessment ?? "", /association/i);
+  assert.equal(triggerSnapshots[2].actionOutcome, null);
+  assert.equal(triggerSnapshots[2].confidence, 48);
 });

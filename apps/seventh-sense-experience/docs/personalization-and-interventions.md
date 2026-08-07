@@ -7,3 +7,5 @@ An intervention has user-facing states: Preparing, Sent, Accepted by device, Sta
 Quiet reset defaults to roughly four seconds inhale and six seconds exhale with no mandatory hold. Timing remains state-model configuration. Reduced-motion preferences stop scale animation while retaining text instructions and time.
 
 Feedback is intentionally brief. One response updates a preference signal but never triggers a claim that the model has fully learned the user.
+
+The Settings profile stores display name, preferred recovery style, and user-selected default actions locally in the browser. The user can edit these choices later. Selecting an action allows the recommendation policy to offer it; potentially intrusive execution still requires confirmation.
