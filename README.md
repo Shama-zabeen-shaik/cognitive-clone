@@ -1,245 +1,187 @@
 # Seventh Sense
 
-**A privacy-first, multi-device edge AI system — your Snapdragon-powered cognitive
-performance copilot.**
+Seventh Sense is a privacy-first, multi-device cognitive wellness system. A Snapdragon X Elite laptop fuses derived signals from a Galaxy phone, Galaxy Watch 7, Qualcomm RB3 Gen 2, and Arduino UNO Q into one local state, explains what is contributing, and coordinates user-approved recovery actions.
 
-Seventh Sense fuses body, behavior, and environmental signals from a constellation
-of Snapdragon-powered devices into a personalized, user-owned digital twin of your
-cognitive and physical state — stress, focus, fatigue — and delivers contextual,
-local-first interventions to help you recover before you consciously notice you
-need to.
+The complete implementation lives on `main`: the new user dashboard, local FastAPI inference backend, developer control surface, Android phone and Watch apps, RB3 vision/context service, Arduino sensing and ambient-response package, shared protocols, models, tests, and documentation.
 
-## Problem Statement
+> Seventh Sense produces probabilistic wellness and productivity signals. It is not a medical device, diagnostic system, or employee-monitoring tool.
 
-Modern professionals often experience stress, cognitive overload, and fatigue
-well before they consciously recognize it. By the time it's noticed, the
-workday's momentum (or the meeting, or the deadline) has already been lost to
-it. Existing wellness apps are single-device, cloud-dependent, and blind to the
-context around a person — they see a heart-rate number, not the environment,
-workload, and behavior that produced it. Seventh Sense is built to close that
-gap: a human-state intelligence platform that reasons across multiple
-Snapdragon-powered devices, entirely on-device, without shipping raw personal
-data anywhere.
+## Download and run
 
-This is **not** a medical or diagnostic tool, and **not** an employee
-monitoring tool. It is a personal wellness and productivity signal platform,
-under the user's own control.
-
-## Architecture at a Glance
-
-Five Snapdragon-powered devices, each with a distinct role:
-
-1. **Snapdragon X Elite laptop (Windows)** — control surface: local scoring,
-   local reasoning/orchestration, performance metrics, privacy dashboard;
-   packaged as a Windows `.EXE`.
-2. **Samsung Galaxy S25 Ultra (Snapdragon 8 Elite)** — phone companion:
-   native Android app (`android/`) capturing behavioral/context signals
-   (activity, screen/interaction, app usage, notifications, device
-   context, optional semantic location), presenting check-ins and
-   interventions (nudges, breathing, focus/recovery mode). See
-   [`docs/android-module-architecture.md`](docs/android-module-architecture.md).
-3. **WRD6100 SKU1 DVT1.1 watch** — body/activity context: activity level,
-   stillness duration, motion variability, HR trend and skin temperature
-   trend where accessible.
-4. **RB3 Gen 2 Vision Kit** — environmental context: lighting level,
-   motion/environment load, non-identifying privacy-safe features only.
-5. **Arduino UNO Q** — physical intervention layer: ambient pixels, buttons,
-   knob, distance/presence sensing, thermo, and an optional buzzer.
-
-See [`docs/architecture.md`](docs/architecture.md) for the full system diagram.
-
-## Repo Layout
-
-| Path | Contents |
-|------|----------|
-| `apps/` | Per-device applications (Windows control surface, phone companion, watch ingestion, RB3 vision context) |
-| `firmware/` | Arduino UNO Q firmware and intervention modules |
-| `shared/` | Cross-device schemas, sample synthetic data, and wire protocol docs |
-| `models/` | Scoring engine (the fusion/scoring model) |
-| `data/` | Canonical ML training data — committed synthetic sample + gitignored raw/interim/processed |
-| `docs/` | Architecture, privacy, device integration, and judging docs |
-| `scripts/` | Dev setup, demo run, test, and packaging scripts |
-| `packaging/` | Windows packaging assets |
-| `presentation/` | Demo script, judge Q&A, backup plan |
-| `assets/` | Screenshots, diagrams, audio for the demo/README |
-
-## ML Platform (Windows Control Surface)
-
-The Snapdragon X Elite laptop's ML training workflow, inference backend,
-simulation layer, and operator dashboard are implemented and runnable today,
-ahead of the live Galaxy/RB3/watch/Arduino device integrations. This is the
-`apps/windows-control-surface/` app — see
-[`docs/ml-workflow.md`](docs/ml-workflow.md) for the full pipeline,
-[`docs/dashboard.md`](docs/dashboard.md) for the dashboard, and
-[`docs/data-dictionary.md`](docs/data-dictionary.md) for the canonical
-schema.
-
-### Quick start
+### Option 1: Git
 
 ```powershell
-# One-time setup: creates the backend venv + installs deps, installs dashboard npm deps
-.\scripts\setup-dev.ps1
+git clone --branch main --single-branch https://github.com/Shama-zabeen-shaik/cognitive-clone.git
+cd cognitive-clone
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
 ```
 
-**Backend** (FastAPI ML/inference API, from `apps/windows-control-surface/backend/`):
+### Option 2: ZIP
+
+1. Open the GitHub repository and select **Code -> Download ZIP**.
+2. Extract the ZIP and open PowerShell in the extracted `cognitive-clone` folder.
+3. Run:
 
 ```powershell
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
+```
+
+That is the only setup file a developer needs to run. It is idempotent and safe to rerun.
+
+The script:
+
+- installs missing Python 3.11 and Node.js 22 prerequisites through `winget` when available;
+- creates the backend virtual environment and installs Python dependencies;
+- installs the new dashboard and developer-control-surface dependencies;
+- configures the backend for the laptop's current Wi-Fi address;
+- creates the Windows Firewall rule used by device telemetry;
+- builds the phone and Watch APKs when Android Studio/JDK are configured;
+- generates a network-specific Arduino App Lab ZIP;
+- writes every device endpoint to `artifacts/setup/device-endpoints.txt`;
+- starts the backend and new dashboard, then opens the dashboard.
+
+After setup:
+
+- Dashboard: `http://127.0.0.1:4177`
+- Backend health: `http://127.0.0.1:8420/health`
+- API documentation: `http://127.0.0.1:8420/docs`
+
+Useful variants:
+
+```powershell
+.\setup.ps1 -CheckOnly                 # verify without changing anything
+.\setup.ps1 -NoStart                   # install/build only
+.\setup.ps1 -RunTests                  # install, validate, and start
+.\setup.ps1 -LanIp 192.168.1.50        # override LAN auto-detection
+.\setup.ps1 -Stop                      # stop services launched by setup.ps1
+```
+
+## What is included
+
+| Module | Main-branch implementation | Transport |
+| --- | --- | --- |
+| New experience dashboard | `apps/seventh-sense-experience/` - NOW, EVENTS, INSIGHTS, settings, device cards, support actions, and live/simulated provenance | Backend live WebSocket and REST |
+| Windows backend | `apps/windows-control-surface/backend/` - ingestion, normalization, local storage, scoring, confidence, explanations, orchestration, simulation, and model training | FastAPI on TCP 8420 |
+| Developer control surface | `apps/windows-control-surface/` - device diagnostics, ML workflows, and operator views | REST/WebSocket |
+| Galaxy phone | `android/app/` plus the modular `android/core`, `data`, `domain`, and `feature-*` graph | Direct Wi-Fi, USB/ADB, or Bluetooth |
+| Galaxy Watch 7 | `android/watch-app/` - motion, processed heart-rate trend, wrist-temperature trend, quality/battery context, and haptic guidance | Direct Wi-Fi WebSocket |
+| RB3 Gen 2 | `apps/rb3-vision-context/` - privacy-safe people presence, posture state, scene movement, relative light, and relative sound | Direct Wi-Fi WebSocket; USB ADB recovery |
+| Arduino UNO Q | `firmware/arduino-unoq/apps/seventh-sense-sensors/` - distance, room temperature, humidity, buttons, knob, pixels, buzzer, and breathing light pulse | HTTP telemetry and outbound command polling |
+| Shared contracts | `shared/`, `schemas/`, and `docs/protocol/` | Versioned event and device protocols |
+| Models and data | `models/`, `data/`, and backend training pipeline | Local CPU inference and auditable model registry |
+
+## System architecture
+
+```text
+Galaxy Watch 7      RB3 Gen 2       Galaxy phone       Arduino UNO Q
+body/activity       room/posture    digital context    workspace sensors
+derived signals     derived scalars consent surface    ambient response
+        \                |                |                 /
+         +---------------+----------------+----------------+
+                                 |
+                       local Wi-Fi / USB transport
+                                 |
+                    Snapdragon X Elite Windows laptop
+             normalize -> score -> fuse -> explain -> recommend
+                                 |
+                    http://127.0.0.1:4177 dashboard
+                                 |
+                   user-approved coordinated support
+                       phone + Watch + Arduino LEDs
+```
+
+Each device reduces its input locally. RB3 discards camera frames after deriving bounded scalar features; audio content is never retained. The laptop combines only fresh signals, lowers confidence when modalities are absent or low quality, and reports each support target independently.
+
+See [architecture](docs/architecture.md), [device integration](docs/device-integration.md), and [privacy and limitations](docs/privacy-and-limitations.md) for the full contracts.
+
+## Primary dashboard
+
+The main user experience is `apps/seventh-sense-experience`, served locally on port `4177`.
+
+- **NOW** shows the current fused state, confidence, contributing evidence, device freshness, and a consent-aware support action.
+- **EVENTS** preserves what happened, why the state changed, which signals contributed, what action was offered, and the observed outcome.
+- **INSIGHTS** summarizes longer-running patterns without claiming medical certainty.
+- Device cards expose Watch signals, RB3 context, Arduino distance/temperature/humidity, and phone availability.
+- **Breathe with Nori** coordinates Watch guidance and the Arduino breathing LED pulse through the local backend.
+
+Until verified live data arrives, the UI labels its deterministic fallback state as **Simulated**. It never presents fallback data as live hardware evidence.
+
+## Connect physical devices
+
+Run `setup.ps1` first, then put the laptop and devices on the same non-isolated Wi-Fi network. The script writes the exact current URLs to `artifacts/setup/device-endpoints.txt`.
+
+| Device | Final activation step |
+| --- | --- |
+| Phone | Install `android/app/build/outputs/apk/debug/app-debug.apk`, select Wi-Fi, and enter the generated phone endpoint. Android requires one-time consent for protected permissions. |
+| Watch | Install `android/watch-app/build/outputs/apk/debug/watch-app-debug.apk`, enter the generated Watch endpoint, and select **Reconnect**. |
+| RB3 Gen 2 | Deploy `apps/rb3-vision-context/device/` over USB ADB once, then enable `seventh-sense-rb3.service`; subsequent telemetry is direct Wi-Fi. |
+| Arduino UNO Q | Import `artifacts/setup/seventh-sense-sensors-demo-ready-over-wifi.zip` in Arduino App Lab and press **Run**. |
+
+Wi-Fi credentials, Android permissions, and App Lab's Run action intentionally remain user-approved physical steps. The bootstrap does not silently change device security settings.
+
+Detailed guides:
+
+- [Android setup and troubleshooting](docs/android-troubleshooting.md)
+- [Watch real-device validation](docs/watch-real-device-validation.md)
+- [RB3 real-device validation](docs/rb3-real-device-validation.md)
+- [Arduino demo-ready package](firmware/arduino-unoq/apps/seventh-sense-sensors/README.md)
+- [Demo-day runbook](runbook/demo-day-runbook.md)
+
+## Development and validation
+
+The one-file path is preferred. Individual modules can still be run directly:
+
+```powershell
+# Backend
 cd apps\windows-control-surface\backend
-.venv\Scripts\python.exe -m app.cli serve
+.venv\Scripts\python.exe -m app.cli serve --host 0.0.0.0 --port 8420
+
+# New dashboard
+cd apps\seventh-sense-experience
+npm run dev:local -- --host 0.0.0.0
 ```
 
-Serves on `http://127.0.0.1:8420`. API docs at `/docs`.
-
-**Dashboard** (React + Vite, from `apps/windows-control-surface/`, in a second terminal):
+Run the final cross-module validation from the repository root:
 
 ```powershell
-cd apps\windows-control-surface
-npm run dev
+.\setup.ps1 -RunTests -NoStart
 ```
 
-Opens on `http://localhost:5173`; proxies `/api/*` to the backend.
+The checked paths include backend tests, RB3 Wi-Fi-service tests, and the new dashboard's tests, typecheck, and lint. The broader module-specific suites remain available through Gradle, pytest, and npm in their respective directories.
 
-### Dataset placement
+## Privacy and truth boundaries
 
-The committed synthetic sample lives at
-[`data/sample/demo_cognitive_state.csv`](data/sample/demo_cognitive_state.csv)
-(clearly synthetic, with noise/missingness/imbalance — never committed real
-sensor data). Place any additional datasets (e.g. a SWELL-KW export) under
-`data/raw/` (gitignored) and point `--dataset-path` at them.
+- Runtime processing and orchestration are local; no cloud call is required for the live experience.
+- Raw RB3 frames and audio content are not stored or sent to the laptop.
+- Wrist temperature is a skin-temperature trend, not core body temperature.
+- Arduino temperature and humidity describe the room, not the user.
+- Cognitive load, focus stability, fatigue risk, and intervention urgency are probabilistic research/wellness estimates.
+- Synthetic and simulated data are labeled; missing hardware is never represented as connected.
+- Local data can be deleted with the backend `delete-local-data --confirm` command.
 
-### Model training
+Read [PRIVACY.md](PRIVACY.md) and [privacy and limitations](docs/privacy-and-limitations.md) before collecting real participant data.
 
-```powershell
-cd apps\windows-control-surface\backend
-.venv\Scripts\python.exe -m app.cli validate-data --dataset-path ..\..\..\data\sample\demo_cognitive_state.csv --adapter generic_canonical_csv
-.venv\Scripts\python.exe -m app.cli train --dataset-path ..\..\..\data\sample\demo_cognitive_state.csv --adapter generic_canonical_csv
+## Repository map
+
+```text
+apps/          dashboards, backend, Watch ingestion, and RB3 context
+android/       phone and Galaxy Watch applications
+firmware/      Arduino UNO Q App Lab packages
+models/        scoring models, artifacts, and reports
+data/          synthetic sample plus gitignored real-data locations
+shared/        cross-device schemas and protocol fixtures
+scripts/       module-specific setup, checks, demos, tests, and packaging
+docs/          architecture, protocols, privacy, validation, and runbooks
+presentation/  demo narrative and judge material
 ```
-
-Trains LogisticRegression, RandomForest, and XGBoost for all three targets
-(`overload_binary`/`fatigue_binary`/`focus_decline_binary`), registers every
-model, and auto-activates the best per target — or drive the same flow from
-the dashboard's **ML Training** page. Or via the API:
-
-```powershell
-Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8420/api/v1/training/run -ContentType "application/json" -Body (@{
-  dataset_path = (Resolve-Path "data\sample\demo_cognitive_state.csv").Path
-  adapter = "generic_canonical_csv"
-} | ConvertTo-Json)
-```
-
-### Simulation
-
-```powershell
-cd apps\windows-control-surface\backend
-.venv\Scripts\python.exe -m app.cli simulate --scenario rising_context_switch_overload
-```
-
-Or start/stop from the dashboard's Live State page, or `POST
-/api/v1/simulation/start` with `{"scenario": "<key>"}`. Eight deterministic
-scenarios are available — see
-[`apps/windows-control-surface/backend/configs/simulation_scenarios.yaml`](apps/windows-control-surface/backend/configs/simulation_scenarios.yaml).
-All simulated data is visibly labeled as such throughout the API and
-dashboard (`source_mode: simulated`).
-
-### Windows notes
-
-The backend and dashboard run as native Windows processes (no Docker
-required). The ML platform currently runs CPU-only inference
-(`SklearnBackend`); ONNX Runtime / Qualcomm NPU backends are explicit,
-non-functional placeholders pending a verified QUAD `convert_model` /
-`profile_workload` integration — see
-[`docs/edge-first-architecture.md`](docs/edge-first-architecture.md).
-
-### Test commands
-
-```powershell
-.\scripts\run-tests.ps1
-```
-
-Or individually: `apps\windows-control-surface\backend\.venv\Scripts\python.exe -m pytest -q`
-and `apps\windows-control-surface\backend\.venv\Scripts\python.exe -m ruff check .`
-(backend), `npx tsc -b --noEmit`, `npx eslint . --ext .ts,.tsx`, and `npm run build`
-(dashboard, from `apps/windows-control-surface/`).
-
-### Limitations
-
-See [`docs/privacy-and-limitations.md`](docs/privacy-and-limitations.md) for
-the full statement. In short: these are probabilistic wellness/productivity
-signals, not medical diagnoses; the committed sample dataset is synthetic;
-public datasets (e.g. SWELL-KW) may not match real deployment conditions;
-and no NPU execution is claimed — inference runs on CPU today.
-
-### Privacy statement
-
-Only derived, non-identifying features are ever stored (never raw
-audio/video/message content); training data uses pseudonymous participant
-IDs, never names. Delete all local ML platform data with:
-
-```powershell
-apps\windows-control-surface\backend\.venv\Scripts\python.exe -m app.cli delete-local-data --confirm
-```
-
-See [`PRIVACY.md`](PRIVACY.md) and
-[`docs/privacy-and-limitations.md`](docs/privacy-and-limitations.md) for the
-full policy.
-
-## Phone Companion (Android)
-
-Native Android app (`android/`, Kotlin/Jetpack Compose, package
-`com.cognitiveclone.phone`) that talks to the *same* laptop backend above
-over its own WebSocket channel — see
-[`docs/android-module-architecture.md`](docs/android-module-architecture.md)
-for the module map and
-[`docs/protocol/android-device-protocol.md`](docs/protocol/android-device-protocol.md)
-for the wire protocol. Built and fully tested (203 unit tests) without a
-physical phone connected; see
-[`docs/android-real-device-validation.md`](docs/android-real-device-validation.md)
-for exactly what's verified vs. still deferred to real hardware.
-
-### Try it without a phone
-
-```powershell
-cd apps\windows-control-surface\backend
-.venv\Scripts\python.exe -m app.cli serve
-```
-
-```powershell
-apps\windows-control-surface\backend\.venv\Scripts\python.exe `
-    scripts\simulate_phone_client.py --host 127.0.0.1 --port 8420 --scenario full-demo
-```
-
-Open the dashboard's **Phone Device** page (`/#/phone`) to watch the
-simulated phone register, stream events, and respond to dispatched
-commands live. See [`docs/demo-phone-flow.md`](docs/demo-phone-flow.md).
-
-### Set up a real phone
-
-```powershell
-.\scripts\setup_android.ps1
-```
-
-Builds the debug APK, installs it, configures `adb reverse`, grants what
-it legally can via ADB, and prints a readiness report — see
-[`docs/android-permission-matrix.md`](docs/android-permission-matrix.md)
-and [`docs/android-troubleshooting.md`](docs/android-troubleshooting.md).
-`.\scripts\cleanup_android.ps1` reverses it. `.sh` equivalents exist for
-non-Windows hosts.
-
-## Status
-
-Private repo — will be made public at final hackathon submission.
 
 ## Team
 
-<!-- TODO: add team member names + emails -->
-
-- **Shama Zabeen Shaik** — Team Lead (shamazab@qti.qualcomm.com)
-- Dilshath Shaik (dilshath@qti.qualcomm.com)
-- Manasa Bhupathiraju (mbhupath@qti.qualcomm.com)
-- Gerard Louis Recinto (grecinto@qti.qualcomm.com)
-
-<!-- TODO: confirm final roster and emails before public submission -->
+- Shama Zabeen Shaik - Team Lead (`shamazab@qti.qualcomm.com`)
+- Dilshath Shaik (`dilshath@qti.qualcomm.com`)
+- Manasa Bhupathiraju (`mbhupath@qti.qualcomm.com`)
+- Gerard Louis Recinto (`grecinto@qti.qualcomm.com`)
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE).
+MIT - see [LICENSE](LICENSE).
