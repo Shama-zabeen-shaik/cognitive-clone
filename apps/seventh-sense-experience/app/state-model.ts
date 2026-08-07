@@ -2,6 +2,7 @@ export type CognitiveState = "Balanced" | "Focused" | "Load rising" | "High cogn
 export type DeviceId = "phone" | "watch" | "laptop" | "rb3" | "arduino";
 export type DeviceStatus = "connected" | "disconnected" | "paused";
 export type CommandStatus = "Preparing" | "Sent" | "Accepted by device" | "Started" | "Completed" | "Failed";
+export type RecoveryMode = "Quiet" | "Social & energizing";
 
 export interface Contributor {
   id: string;
@@ -335,3 +336,9 @@ export function normalizeDashboardEnvelope(raw: unknown, current: ExperienceStat
 }
 
 export const deviceName = (id: DeviceId) => deviceNames[id];
+
+export function recoveryActionsForMode(mode: RecoveryMode): Record<string, boolean> {
+  return mode === "Quiet"
+    ? { breathing: true, movement: false, lighting: true, music: false, social: false }
+    : { breathing: false, movement: true, lighting: true, music: true, social: true };
+}

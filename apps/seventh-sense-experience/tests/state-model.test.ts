@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { eventSnapshots, normalizeDashboardEnvelope, rankContributors, scenarios, withDeviceStatus } from "../app/state-model.ts";
+import { eventSnapshots, normalizeDashboardEnvelope, rankContributors, recoveryActionsForMode, scenarios, withDeviceStatus } from "../app/state-model.ts";
 
 test("ranks the strongest, highest-quality contributors first", () => {
   const ranked = rankContributors(scenarios.high.contributors);
@@ -70,4 +70,9 @@ test("action outcomes quantify observed physiological change without inventing s
   assert.match(helped?.assessment ?? "", /association/i);
   assert.equal(eventSnapshots[2].actionOutcome, null);
   assert.equal(eventSnapshots[2].confidence, 48);
+});
+
+test("the two recovery modes select different default action sets", () => {
+  assert.deepEqual(recoveryActionsForMode("Quiet"), { breathing: true, movement: false, lighting: true, music: false, social: false });
+  assert.deepEqual(recoveryActionsForMode("Social & energizing"), { breathing: false, movement: true, lighting: true, music: true, social: true });
 });

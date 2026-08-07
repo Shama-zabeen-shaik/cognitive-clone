@@ -6,6 +6,7 @@ import {
   deviceName,
   normalizeDashboardEnvelope,
   rankContributors,
+  recoveryActionsForMode,
   scenarios,
   eventSnapshots,
   withDeviceStatus,
@@ -14,18 +15,19 @@ import {
   type Device,
   type DeviceId,
   type ExperienceState,
+  type RecoveryMode,
   type EventSnapshot,
 } from "./state-model";
 
 type Tab = "now" | "events" | "insights";
 type Sheet = "settings" | "reasoning" | "demo" | null;
 type PrivacySettings = { watch: boolean; rb3: boolean; arduino: boolean; phone: boolean; proactive: boolean };
-type UserProfile = { displayName: string; recoveryStyle: "Quiet" | "Social & energizing"; defaultActions: Record<string, boolean> };
+type UserProfile = { displayName: string; recoveryStyle: RecoveryMode; defaultActions: Record<string, boolean>; customizedActions?: boolean };
 
 const defaultProfile: UserProfile = {
   displayName: "Seventh Sense user",
   recoveryStyle: "Quiet",
-  defaultActions: { breathing: true, movement: true, lighting: true, music: false, social: false },
+  defaultActions: recoveryActionsForMode("Quiet"),
 };
 
 const iconPaths: Record<string, React.ReactNode> = {
@@ -101,7 +103,10 @@ export default function SeventhSenseDashboard() {
     try {
       const saved = window.localStorage.getItem("seventh-sense-profile");
       if (saved) {
-        const timer = window.setTimeout(() => setProfile({ ...defaultProfile, ...JSON.parse(saved) as UserProfile }), 0);
+        const parsed = JSON.parse(saved) as Partial<UserProfile> & { recoveryStyle?: string };
+        const recoveryStyle: RecoveryMode = parsed.recoveryStyle === "Quiet" ? "Quiet" : "Social & energizing";
+        const restored: UserProfile = { ...defaultProfile, ...parsed, recoveryStyle, defaultActions: parsed.customizedActions && parsed.defaultActions ? parsed.defaultActions : recoveryActionsForMode(recoveryStyle) };
+        const timer = window.setTimeout(() => setProfile(restored), 0);
         return () => window.clearTimeout(timer);
       }
     } catch { /* Keep safe defaults when local profile data is unavailable. */ }
@@ -197,11 +202,11 @@ function NowView({ state, contributors, feedback, onReasoning, onDevice, onFeedb
         <div className="hero-meta"><span><b>{state.confidence}%</b> confidence</span><span><b>{state.trend === "rising" ? "Rising" : state.trend === "falling" ? "Easing" : "Steady"}</b> trend</span><span>Updated {state.updatedAt.toLowerCase()}</span></div>
       </div>
       <div className="state-visuals">
-        <StateAvatar score={state.score} state={state.cognitiveState} />
         <div className="load-orbit" aria-label={`Estimated cognitive load ${state.score} out of 100`}>
           <svg viewBox="0 0 168 168" role="img" aria-hidden="true"><circle className="orbit-track" cx="84" cy="84" r="70"/><circle className="orbit-progress" cx="84" cy="84" r="70" strokeDasharray={circumference} strokeDashoffset={circumference * (1 - state.score / 100)}/></svg>
           <div><strong>{state.score}</strong><span>estimated load</span></div>
         </div>
+        <StateAvatar score={state.score} state={state.cognitiveState} />
       </div>
     </section>
 
@@ -229,11 +234,12 @@ function NowView({ state, contributors, feedback, onReasoning, onDevice, onFeedb
 
 function StateAvatar({ score, state }: { score: number; state: ExperienceState["cognitiveState"] }) {
   const expression = score >= 72 ? "concerned" : score >= 52 ? "alert" : state === "Recovering" ? "relieved" : "calm";
-  const label = expression === "concerned" ? "Snap looks concerned" : expression === "alert" ? "Snap is attentive" : expression === "relieved" ? "Snap looks relieved" : "Snap looks calm";
-  return <div className={`state-avatar ${expression}`} role="img" aria-label={`${label} based on the current estimated load`}>
-    <span className="avatar-antenna"><i /></span>
-    <span className="avatar-face"><i className="eye left"/><i className="eye right"/><i className="brow left"/><i className="brow right"/><i className="cheek left"/><i className="cheek right"/><i className="mouth"/></span>
-    <small>Snap</small>
+  const label = expression === "concerned" ? "Nori looks concerned" : expression === "alert" ? "Nori is attentive" : expression === "relieved" ? "Nori looks relieved" : "Nori looks calm";
+  return <div className={`state-avatar companion ${expression}`} role="img" aria-label={`${label} based on the current estimated load`}>
+    <i className="companion-tail"/><i className="companion-ear left"/><i className="companion-ear right"/>
+    <span className="companion-body"><i className="companion-belly"/><span className="companion-face"><i className="eye left"/><i className="eye right"/><i className="brow left"/><i className="brow right"/><i className="cheek left"/><i className="cheek right"/><i className="mouth"/></span></span>
+    <i className="companion-arm left"/><i className="companion-arm right"/><i className="companion-foot left"/><i className="companion-foot right"/>
+    <small>Nori</small>
   </div>;
 }
 
@@ -317,12 +323,15 @@ function SettingsSheet({ paused, setPaused, privacy, setPrivacy, profile, setPro
   const permissionRows: Array<{ id: keyof PrivacySettings; label: string; hint: string }> = [{id:"watch",label:"Watch haptics",hint:"Gentle breathing and movement cues"},{id:"arduino",label:"Arduino lighting",hint:"Ambient pixel interventions"},{id:"phone",label:"Phone suggestions",hint:"Never calls without confirmation"},{id:"rb3",label:"RB3 camera features",hint:"On-device processing; no raw video retained"}];
   const actionRows = [{id:"breathing",label:"Guided breathing",hint:"Watch haptics and an optional visual guide"},{id:"movement",label:"Movement break",hint:"A short stand, stretch or walk"},{id:"lighting",label:"Ambient lighting",hint:"Arduino pixels follow your preferred pattern"},{id:"music",label:"Music",hint:"Offer a user-selected playlist"},{id:"social",label:"Social support",hint:"Offer a trusted-contact suggestion; never auto-call"}];
   const saveProfile = () => {
-    setProfile(draft);
-    try { window.localStorage.setItem("seventh-sense-profile", JSON.stringify(draft)); } catch { /* Preferences remain available for this session. */ }
+    const saved = { ...draft, customizedActions: true };
+    setDraft(saved);
+    setProfile(saved);
+    try { window.localStorage.setItem("seventh-sense-profile", JSON.stringify(saved)); } catch { /* Preferences remain available for this session. */ }
     setEditing(false);
   };
   const selectRecoveryStyle = (recoveryStyle: UserProfile["recoveryStyle"]) => {
-    const next = { ...draft, recoveryStyle };
+    const defaultActions = recoveryActionsForMode(recoveryStyle);
+    const next = { ...draft, recoveryStyle, defaultActions, customizedActions: false };
     setDraft(next);
     setProfile(next);
     try { window.localStorage.setItem("seventh-sense-profile", JSON.stringify(next)); } catch { /* Preferences remain available for this session. */ }
@@ -332,7 +341,7 @@ function SettingsSheet({ paused, setPaused, privacy, setPrivacy, profile, setPro
       <div className="profile-heading"><span className="profile-avatar">{draft.displayName.slice(0,1).toUpperCase()}</span><div><p className="eyebrow">User profile</p><h3>{editing ? "Edit your defaults" : draft.displayName}</h3></div><button className="text-button" onClick={() => editing ? saveProfile() : setEditing(true)}>{editing ? "Save profile" : "Edit"}</button></div>
       <label><span>Display name</span><input value={draft.displayName} disabled={!editing} onChange={event => setDraft(current => ({...current,displayName:event.target.value}))}/></label>
       <label><span>Preferred recovery mode · choose anytime</span><select value={draft.recoveryStyle} onChange={event => selectRecoveryStyle(event.target.value as UserProfile["recoveryStyle"])}>{["Quiet","Social & energizing"].map(option => <option key={option}>{option}</option>)}</select></label>
-      <div className="profile-actions"><span>Default actions Seventh Sense may recommend</span>{actionRows.map(action => <button key={action.id} disabled={!editing} className={draft.defaultActions[action.id] ? "selected" : ""} aria-pressed={draft.defaultActions[action.id]} onClick={() => setDraft(current => ({...current,defaultActions:{...current.defaultActions,[action.id]:!current.defaultActions[action.id]}}))}><span><strong>{action.label}</strong><small>{action.hint}</small></span><Icon name={draft.defaultActions[action.id] ? "check" : "close"} size={16}/></button>)}</div>
+      <div className="profile-actions"><span>Actions included with {draft.recoveryStyle} mode</span>{actionRows.map(action => <button key={action.id} disabled={!editing} className={draft.defaultActions[action.id] ? "selected" : ""} aria-pressed={draft.defaultActions[action.id]} onClick={() => setDraft(current => ({...current,defaultActions:{...current.defaultActions,[action.id]:!current.defaultActions[action.id]}}))}><span><strong>{action.label}</strong><small>{action.hint}</small></span><Icon name={draft.defaultActions[action.id] ? "check" : "close"} size={16}/></button>)}</div>
       <p className="profile-note">You can change these choices at any time. Potentially intrusive actions still require confirmation.</p>
     </section>
     <button className={`pause-control ${paused ? "paused" : ""}`} onClick={() => setPaused(!paused)}><Icon name={paused ? "spark" : "pause"}/><span><strong>{paused ? "Resume sensing" : "Pause sensing"}</strong><small>{paused ? "Continue receiving privacy-safe features" : "Stop new signals and estimates"}</small></span></button>
