@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 
 import pandas as pd
 import yaml
+from sqlalchemy import select
 
 from app.core.paths import backend_config_dir
 from app.features.windowing import SignalWindowBuffer, WindowConfig
@@ -107,11 +108,30 @@ class LiveStateService:
             self._model_cache[model_id] = load_artifact(artifact_path)
         return self._model_cache[model_id]
 
-    async def ingest_events(self, events: list[LiveSignalEvent]) -> None:
+    async def ingest_events(self, events: list[LiveSignalEvent]) -> set[str]:
         if not events:
-            return
+            return set()
+
+        # Devices replay their offline queue after reconnecting. Persisted
+        # event IDs are the durable idempotency boundary across WebSocket
+        # sessions; the per-channel in-memory cache only covers one session.
+        unique_events: list[LiveSignalEvent] = []
+        seen_ids: set[str] = set()
+        for event in events:
+            if event.event_id not in seen_ids:
+                unique_events.append(event)
+                seen_ids.add(event.event_id)
+
         with session_scope() as session:
-            for event in events:
+            existing_ids = set(
+                session.scalars(
+                    select(SignalEventRecord.event_id).where(
+                        SignalEventRecord.event_id.in_(seen_ids)
+                    )
+                ).all()
+            )
+            new_events = [event for event in unique_events if event.event_id not in existing_ids]
+            for event in new_events:
                 session.add(
                     SignalEventRecord(
                         event_id=event.event_id,
@@ -126,7 +146,11 @@ class LiveStateService:
                         metadata_json=event.metadata,
                     )
                 )
-        for event in events:
+        if not new_events:
+            logger.info("Ignored %s already-persisted signal event(s)", len(unique_events))
+            return set()
+
+        for event in new_events:
             if self.session_start is None:
                 self.session_start = event.timestamp
             self.window_buffer.ingest(event.signal_type, event.timestamp, event.value)
@@ -143,7 +167,8 @@ class LiveStateService:
                 self._latest_device_baseline_maturity[event.device_id] = max(0.0, min(1.0, float(maturity)))
             self._latest_source_mode = event.source_mode
 
-        await self.recompute_and_broadcast(events[-1].timestamp)
+        await self.recompute_and_broadcast(new_events[-1].timestamp)
+        return {event.event_id for event in new_events}
 
     async def recompute_and_broadcast(self, now: datetime) -> CurrentState:
         previous_intervention_id = self.current_intervention_id

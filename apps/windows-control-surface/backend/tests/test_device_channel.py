@@ -126,6 +126,42 @@ def test_duplicate_event_id_rejected():
             assert second["status"] == "duplicate"
 
 
+def test_persisted_event_replay_after_reconnect_is_acked_without_disconnect():
+    device_id = f"phone-replay-{uuid4()}"
+    event_id = str(uuid4())
+    timestamp = datetime.now(UTC).isoformat()
+
+    def event_frame(ack: dict, current_event_id: str, sequence_number: int) -> dict:
+        return {
+            "type": "event",
+            "eventId": current_event_id,
+            "eventType": "context.device",
+            "timestamp": timestamp,
+            "deviceId": device_id,
+            "sessionId": ack["sessionId"],
+            "sessionToken": ack["sessionToken"],
+            "sequenceNumber": sequence_number,
+            "payload": {"signal_type": "battery_percent", "value": 81.0},
+        }
+
+    with TestClient(app) as client:
+        token = _pairing_token(client)
+        with client.websocket_connect("/api/v1/devices/phone/ws") as first_ws:
+            first_ack = _register(first_ws, token, device_id=device_id)
+            first_ws.send_json(event_frame(first_ack, event_id, 1))
+            assert first_ws.receive_json()["status"] == "accepted"
+
+        with client.websocket_connect("/api/v1/devices/phone/ws") as second_ws:
+            second_ack = _register(second_ws, token, device_id=device_id)
+            second_ws.send_json(event_frame(second_ack, event_id, 1))
+            assert second_ws.receive_json()["status"] == "duplicate"
+
+            # A persisted duplicate must not tear down the socket; the next
+            # new event on the same connection is still accepted.
+            second_ws.send_json(event_frame(second_ack, str(uuid4()), 2))
+            assert second_ws.receive_json()["status"] == "accepted"
+
+
 def test_command_dispatch_without_connected_phone_returns_409():
     with TestClient(app) as client:
         resp = client.post("/api/v1/devices/phone/commands", json={"commandType": "PING"})

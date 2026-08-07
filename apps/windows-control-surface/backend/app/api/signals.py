@@ -24,8 +24,8 @@ def current_model_inputs() -> dict:
 @router.post("/batch")
 async def ingest_signal_batch(batch: SignalBatch) -> dict:
     live = get_live_state_service()
-    await live.ingest_events(batch.events)
-    return {"accepted": len(batch.events)}
+    accepted_ids = await live.ingest_events(batch.events)
+    return {"accepted": len(accepted_ids)}
 
 
 @router.get("/history")

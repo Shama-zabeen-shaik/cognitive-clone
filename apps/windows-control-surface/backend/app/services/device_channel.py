@@ -172,9 +172,10 @@ class PhoneDeviceChannel:
         self._last_event_at = envelope.timestamp
 
         live_event = self._to_live_signal_event(envelope)
-        await get_live_state_service().ingest_events([live_event])
+        accepted_ids = await get_live_state_service().ingest_events([live_event])
 
-        return EventAck(event_id=envelope.event_id, status="accepted")
+        status = "accepted" if envelope.event_id in accepted_ids else "duplicate"
+        return EventAck(event_id=envelope.event_id, status=status)
 
     @staticmethod
     def _to_live_signal_event(envelope: PhoneEventEnvelope) -> LiveSignalEvent:
