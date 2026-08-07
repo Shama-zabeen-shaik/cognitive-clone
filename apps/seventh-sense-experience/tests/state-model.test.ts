@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { normalizeDashboardEnvelope, rankContributors, scenarios, withDeviceStatus } from "../app/state-model.ts";
+
+test("ranks the strongest, highest-quality contributors first", () => {
+  const ranked = rankContributors(scenarios.high.contributors);
+  assert.deepEqual(ranked.slice(0, 2).map(item => item.id), ["session", "hr-stillness"]);
+  assert.equal(ranked.at(-1)?.influence, "Low");
+});
+
+test("reduces confidence and contribution when a device disconnects", () => {
+  const next = withDeviceStatus(scenarios.high, "watch", "disconnected");
+  assert.equal(next.devices.find(item => item.id === "watch")?.contribution, "Not contributing");
+  assert.equal(next.confidence, 80);
+});
+
+test("recovers a disconnected device without changing the source scenario", () => {
+  const disconnected = withDeviceStatus(scenarios.high, "arduino", "disconnected");
+  const restored = withDeviceStatus(disconnected, "arduino", "connected");
+  assert.equal(restored.devices.find(item => item.id === "arduino")?.status, "connected");
+  assert.equal(scenarios.high.devices.find(item => item.id === "arduino")?.status, "connected");
+});
+
+test("normalizes valid live dashboard envelopes", () => {
+  const next = normalizeDashboardEnvelope({ topic: "dashboard.state", payload: { cognitive_load: 74, confidence: 82 } }, scenarios.balanced);
+  assert.equal(next?.mode, "Live");
+  assert.equal(next?.cognitiveState, "High cognitive load");
+  assert.equal(next?.score, 74);
+  assert.equal(next?.confidence, 82);
+});
+
+test("ignores malformed and unrelated websocket messages", () => {
+  assert.equal(normalizeDashboardEnvelope({ topic: "device.state", payload: {} }, scenarios.high), null);
+  assert.equal(normalizeDashboardEnvelope({ topic: "dashboard.state", payload: { cognitive_load: "not-a-score" } }, scenarios.high), null);
+  assert.equal(normalizeDashboardEnvelope(null, scenarios.high), null);
+});
+
+test("keeps recovery and no-improvement outcomes honest", () => {
+  assert.equal(scenarios.recovery.cognitiveState, "Recovering");
+  assert.ok((scenarios.recovery.beforeScore ?? 0) > scenarios.recovery.score);
+  assert.equal(scenarios.unchanged.noImprovement, true);
+  assert.ok((scenarios.unchanged.beforeScore ?? 0) - scenarios.unchanged.score < 5);
+});
+
+test("uses explicit preferences for different intervention profiles", () => {
+  assert.equal(scenarios.high.recommendation.profile, "quiet");
+  assert.equal(scenarios.social.recommendation.profile, "social");
+  assert.match(scenarios.social.recommendation.actions[0].label, /confirmation required/i);
+});
+
+test("all deterministic stories retain all five ecosystem devices", () => {
+  for (const scenario of Object.values(scenarios)) {
+    assert.equal(scenario.devices.length, 5);
+    assert.deepEqual(scenario.devices.map(item => item.id), ["phone", "watch", "laptop", "rb3", "arduino"]);
+  }
+});
