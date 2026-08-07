@@ -54,7 +54,7 @@ function useLiveAdapter(state: ExperienceState, setState: React.Dispatch<React.S
     const configured = (import.meta as ImportMeta & { env?: Record<string, string> }).env?.VITE_SEVENTH_SENSE_WS;
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const host = window.location.hostname || "127.0.0.1";
-    const url = configured || `${protocol}//${host}:8420/api/v1/ws`;
+    const url = configured || `${protocol}//${host}:8420/api/v1/live`;
     let socket: WebSocket | null = null;
     let retry: ReturnType<typeof setTimeout> | null = null;
     let attempts = 0;
@@ -155,13 +155,13 @@ export default function SeventhSenseDashboard() {
           <button className={tab === "insights" ? "active" : ""} aria-current={tab === "insights" ? "page" : undefined} onClick={() => setTab("insights")}>Insights</button>
         </nav>
         <div className="top-actions">
-          <span className={`mode-pill ${state.mode.toLowerCase()}`} title={connection === "live" ? "Local backend connected" : "Using deterministic demo data"}><i />{state.mode}</span>
+          <span className={`mode-pill ${connection === "live" ? "live" : state.mode.toLowerCase()}`} title={connection === "live" ? "Local backend connected" : "Using deterministic demo data"}><i />{connection === "live" ? "Live link" : state.mode}</span>
           <button className="icon-button" aria-label="Open settings" onClick={() => setSheet("settings")}><Icon name="settings" /></button>
         </div>
       </header>
 
       <div className="status-line" role="status" aria-live="polite">
-        {paused ? <span><Icon name="pause" size={15}/> Sensing is paused</span> : state.mode === "Simulated" ? <span><i className="status-dot" /> Deterministic demo data</span> : <span><i className="status-dot live" /> Local fusion service connected</span>}
+        {paused ? <span><Icon name="pause" size={15}/> Sensing is paused</span> : connection === "live" ? <span><i className="status-dot live" /> Local fusion service connected</span> : <span><i className="status-dot" /> Deterministic demo data · backend {connection}</span>}
         <span>{connectedCount} of 5 devices available</span>
       </div>
 
@@ -354,5 +354,5 @@ function DemoSheet({ state, onScenario, onState, onClose }: { state: ExperienceS
   const [target, setTarget] = useState<DeviceId>("watch");
   const controls: Array<[string, keyof typeof scenarios]> = [["Reset demo", "balanced"],["Begin rising load", "rising"],["Trigger high load", "high"],["Quiet-user intervention", "high"],["Social-user intervention", "social"],["Simulate recovery", "recovery"],["Simulate no improvement", "unchanged"]];
   const selected = state.devices.find(item => item.id === target)!;
-  return <SheetShell title="Deterministic demo" eyebrow="Developer controls" onClose={onClose}><p className="sheet-intro">These controls use production-shaped normalized data. They do not claim that a physical device produced the signal.</p><div className="demo-state"><span>Current scene</span><strong>{state.scenario}</strong><small>{state.cognitiveState} · score {state.score}</small></div><div className="demo-controls">{controls.map(([label,key]) => <button key={label} onClick={() => onScenario(key)}>{label}<Icon name="chevron" size={16}/></button>)}</div><h3 className="subheading">Device condition</h3><select value={target} onChange={event => setTarget(event.target.value as DeviceId)}>{state.devices.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select><div className="choice-grid three"><button className={selected.status === "connected" ? "selected" : ""} onClick={() => onState(current => withDeviceStatus(current,target,"connected"))}>Connected</button><button className={selected.status === "disconnected" ? "selected" : ""} onClick={() => onState(current => withDeviceStatus(current,target,"disconnected"))}>Disconnected</button><button className={selected.status === "paused" ? "selected" : ""} onClick={() => onState(current => withDeviceStatus(current,target,"paused"))}>Paused</button></div><button className="secondary-button full" onClick={() => onState(current => ({...current, updatedAt:"12 min ago", confidence:Math.max(40,current.confidence-18)}))}>Mark state stale</button><p className="developer-footnote">Live WebSocket: {state.mode === "Live" ? "connected" : "not connected — safe simulation active"}<br/>Contract: /api/v1/ws · dashboard.state · device.state · device.command_ack</p></SheetShell>;
+  return <SheetShell title="Deterministic demo" eyebrow="Developer controls" onClose={onClose}><p className="sheet-intro">These controls use production-shaped normalized data. They do not claim that a physical device produced the signal.</p><div className="demo-state"><span>Current scene</span><strong>{state.scenario}</strong><small>{state.cognitiveState} · score {state.score}</small></div><div className="demo-controls">{controls.map(([label,key]) => <button key={label} onClick={() => onScenario(key)}>{label}<Icon name="chevron" size={16}/></button>)}</div><h3 className="subheading">Device condition</h3><select value={target} onChange={event => setTarget(event.target.value as DeviceId)}>{state.devices.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}</select><div className="choice-grid three"><button className={selected.status === "connected" ? "selected" : ""} onClick={() => onState(current => withDeviceStatus(current,target,"connected"))}>Connected</button><button className={selected.status === "disconnected" ? "selected" : ""} onClick={() => onState(current => withDeviceStatus(current,target,"disconnected"))}>Disconnected</button><button className={selected.status === "paused" ? "selected" : ""} onClick={() => onState(current => withDeviceStatus(current,target,"paused"))}>Paused</button></div><button className="secondary-button full" onClick={() => onState(current => ({...current, updatedAt:"12 min ago", confidence:Math.max(40,current.confidence-18)}))}>Mark state stale</button><p className="developer-footnote">Live data: {state.mode === "Live" ? "verified backend state received" : "safe simulation active"}<br/>Contract: /api/v1/live · dashboard.state · device.state · device.command_ack</p></SheetShell>;
 }

@@ -318,20 +318,93 @@ export function withDeviceStatus(state: ExperienceState, id: DeviceId, status: D
   return { ...state, devices, confidence: Math.max(42, state.confidence - (5 - connected) * 9), updatedAt: "Now" };
 }
 
+const liveDeviceTypes: Record<string, DeviceId> = {
+  phone: "phone",
+  watch: "watch",
+  laptop: "laptop",
+  rb3: "rb3",
+  rb3_vision: "rb3",
+  arduino: "arduino",
+};
+
+function recordValue(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+}
+
+function deviceIdFor(value: unknown): DeviceId | null {
+  return typeof value === "string" ? liveDeviceTypes[value.toLowerCase()] ?? null : null;
+}
+
+function freshnessLabel(value: unknown): string {
+  const seconds = Number(value);
+  if (!Number.isFinite(seconds) || seconds < 0) return "Now";
+  if (seconds < 1) return "Now";
+  if (seconds < 60) return `${Math.round(seconds)} sec ago`;
+  return `${Math.round(seconds / 60)} min ago`;
+}
+
+function normalizedConfidence(value: unknown, fallback: number): number {
+  const raw = Number(value);
+  if (!Number.isFinite(raw)) return fallback;
+  return Math.max(0, Math.min(100, Math.round(raw <= 1 ? raw * 100 : raw)));
+}
+
 export function normalizeDashboardEnvelope(raw: unknown, current: ExperienceState): ExperienceState | null {
   if (!raw || typeof raw !== "object") return null;
   const envelope = raw as Record<string, unknown>;
-  if (envelope.topic !== "dashboard.state" || !envelope.payload || typeof envelope.payload !== "object") return null;
-  const payload = envelope.payload as Record<string, unknown>;
+  const payload = recordValue(envelope.payload);
+  if (!payload) return null;
+
+  if (envelope.topic === "device.state") {
+    const target = deviceIdFor(payload.device_type);
+    if (!target || typeof payload.connected !== "boolean") return null;
+    const connected = payload.connected;
+    return {
+      ...current,
+      mode: "Live",
+      scenario: "Live backend",
+      updatedAt: "Now",
+      devices: current.devices.map(device => device.id === target ? {
+        ...device,
+        status: connected ? "connected" : "disconnected",
+        mode: connected ? "Live" : device.mode,
+        freshness: connected ? "Now" : device.freshness,
+        contribution: connected ? "Contributing now" : "Not contributing",
+      } : device),
+    };
+  }
+
+  if (envelope.topic !== "dashboard.state") return null;
   const scoreValue = Number(payload.cognitive_load ?? payload.score ?? payload.load_score);
   if (!Number.isFinite(scoreValue)) return null;
   const score = Math.max(0, Math.min(100, scoreValue));
-  const state: CognitiveState = score >= 72 ? "High cognitive load" : score >= 50 ? "Load rising" : score >= 25 ? "Focused" : "Balanced";
+  const isRecovering = payload.recovery_status === "recovering" || payload.orchestration_phase === "support_active" || payload.orchestration_phase === "recovery_observed";
+  const state: CognitiveState = isRecovering ? "Recovering" : score >= 72 ? "High cognitive load" : score >= 50 ? "Load rising" : score >= 25 ? "Focused" : "Balanced";
+  const contributions = Array.isArray(payload.device_contributions)
+    ? payload.device_contributions.map(recordValue).filter((item): item is Record<string, unknown> => item !== null)
+    : [];
+  const deviceUpdates = new Map<DeviceId, Record<string, unknown>>();
+  for (const contribution of contributions) {
+    const id = deviceIdFor(contribution.device_type);
+    if (id) deviceUpdates.set(id, contribution);
+  }
+  const recommendation = recordValue(payload.support_recommendation);
   return {
     ...current, cognitiveState: state, score, mode: "Live", scenario: "Live backend", updatedAt: "Now",
-    confidence: Number.isFinite(Number(payload.confidence)) ? Math.round(Number(payload.confidence)) : current.confidence,
-    summary: "This estimate is updating from the local Seventh Sense fusion service.",
-    devices: current.devices.map(device => ({ ...device, mode: "Live" })),
+    confidence: normalizedConfidence(payload.confidence, current.confidence),
+    summary: typeof recommendation?.message === "string" ? recommendation.message : "This estimate is updating from the local Seventh Sense fusion service.",
+    devices: current.devices.map(device => {
+      const update = deviceUpdates.get(device.id);
+      if (!update) return device;
+      const connected = update.connected === true;
+      return {
+        ...device,
+        status: connected ? "connected" : "disconnected",
+        mode: connected ? "Live" : device.mode,
+        freshness: freshnessLabel(update.freshness_seconds),
+        contribution: connected ? "Contributing now" : "Not contributing",
+      };
+    }),
   };
 }
 

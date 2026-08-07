@@ -22,11 +22,32 @@ test("recovers a disconnected device without changing the source scenario", () =
 });
 
 test("normalizes valid live dashboard envelopes", () => {
-  const next = normalizeDashboardEnvelope({ topic: "dashboard.state", payload: { cognitive_load: 74, confidence: 82 } }, scenarios.balanced);
+  const next = normalizeDashboardEnvelope({
+    topic: "dashboard.state",
+    payload: {
+      cognitive_load: 74,
+      confidence: 0.82,
+      device_contributions: [
+        { device_type: "watch", connected: true, freshness_seconds: 3 },
+        { device_type: "arduino", connected: false, freshness_seconds: 95 },
+      ],
+    },
+  }, scenarios.balanced);
   assert.equal(next?.mode, "Live");
   assert.equal(next?.cognitiveState, "High cognitive load");
   assert.equal(next?.score, 74);
   assert.equal(next?.confidence, 82);
+  assert.equal(next?.devices.find(device => device.id === "watch")?.mode, "Live");
+  assert.equal(next?.devices.find(device => device.id === "watch")?.freshness, "3 sec ago");
+  assert.equal(next?.devices.find(device => device.id === "arduino")?.status, "disconnected");
+});
+
+test("applies live device connection envelopes", () => {
+  const disconnected = withDeviceStatus(scenarios.high, "rb3", "disconnected");
+  const next = normalizeDashboardEnvelope({ topic: "device.state", payload: { device_type: "rb3_vision", connected: true } }, disconnected);
+  assert.equal(next?.mode, "Live");
+  assert.equal(next?.devices.find(device => device.id === "rb3")?.status, "connected");
+  assert.equal(next?.devices.find(device => device.id === "rb3")?.freshness, "Now");
 });
 
 test("ignores malformed and unrelated websocket messages", () => {

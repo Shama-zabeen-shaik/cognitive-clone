@@ -8,7 +8,7 @@ This app lives entirely in `apps/seventh-sense-experience`. The validated origin
 
 `SeventhSenseDashboard` owns presentation state. `state-model.ts` is the sole interpretation layer for normalized user state, contributors, devices, recommendations, intervention status, recovery outcome, and deterministic scenarios. Components consume this view model and do not interpret raw events independently.
 
-The lightweight live adapter connects with exponential backoff to `/api/v1/ws`, accepts verified `dashboard.state` envelopes, clamps score to a safe range, and retains the last verified state when events are malformed. Existing topics reviewed for future expansion are `device.state` and `device.command_ack`. High-frequency raw sensor events are intentionally not rendered or retained.
+The lightweight live adapter connects with exponential backoff to `/api/v1/live`, accepts verified `dashboard.state` and `device.state` envelopes, clamps score and confidence to safe ranges, and retains the last verified state when events are malformed. `device.command_ack` remains available for future command-status rendering. High-frequency raw sensor events are intentionally not rendered or retained.
 
 ## Production and local preview
 

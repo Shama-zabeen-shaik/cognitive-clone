@@ -13,7 +13,7 @@ Open `http://127.0.0.1:4177`. The local command intentionally uses a standard Vi
 
 ## Live data
 
-The client reconnects to `ws://<browser-host>:8420/api/v1/ws` and normalizes verified `dashboard.state` envelopes. Override it with `VITE_SEVENTH_SENSE_WS`. Until a valid live state arrives, the interface clearly labels deterministic production-shaped data as **Simulated**. Malformed events are ignored without replacing the last verified state.
+The client reconnects to `ws://<browser-host>:8420/api/v1/live` and normalizes verified `dashboard.state` and `device.state` envelopes. Override it with `VITE_SEVENTH_SENSE_WS`. Until a valid live state arrives, the interface clearly labels deterministic production-shaped data as **Simulated**. Malformed events are ignored without replacing the last verified state.
 
 ## Validate
 
