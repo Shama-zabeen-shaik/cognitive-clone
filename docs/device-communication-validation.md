@@ -19,7 +19,7 @@ overwrite them.
 
 ## Endpoint inventory
 
-The current bench laptop address is `192.168.1.81`; replace it if DHCP changes.
+The current bench laptop address is `10.73.51.82`; replace it if DHCP changes.
 
 | Path | Endpoint | Direction | Mode/fallback | Connection evidence |
 | --- | --- | --- | --- | --- |

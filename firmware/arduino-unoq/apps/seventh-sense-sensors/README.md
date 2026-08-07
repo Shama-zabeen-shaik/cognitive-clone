@@ -11,7 +11,7 @@ The importable demo package is saved beside this folder as
 ## Demo-ready Wi-Fi flow, 2026-08-07
 
 The board sends distance, temperature, and humidity directly to the laptop at
-`192.168.1.81:8420`. The dashboard exposes them as three separate values on the
+`10.73.51.82:8420`. The dashboard exposes them as three separate values on the
 Arduino UNO Q card. Starting **Breathe with Nori** calls the backend support
 orchestrator; the board polls the outbound command queue and runs a non-blocking
 4-second inhale / 6-second exhale light pulse. Completing or cancelling the
@@ -21,13 +21,13 @@ For the demo:
 
 1. Start the backend bound to `0.0.0.0:8420` and allow TCP 8420 on the Private
    Windows Firewall profile.
-2. Confirm the laptop Wi-Fi address is `192.168.1.81` and the UNO Q is on the
+2. Confirm the laptop Wi-Fi address is `10.73.51.82` and the UNO Q is on the
    same network.
 3. Import `seventh-sense-sensors-demo-ready-over-wifi.zip` into App Lab and
    press **Run**.
 4. Confirm App Lab logs show `B5_FORWARD_BATCH status=200` and
    `COMMAND_POLLED` when a guided reset starts.
-5. Open the dashboard at `http://192.168.1.81:4177`, verify the Arduino card
+5. Open the dashboard at `http://10.73.51.82:4177`, verify the Arduino card
    shows fresh distance, room temperature, and relative humidity, then select
    **Breathe with Nori** and confirm the Pixels pulse.
 

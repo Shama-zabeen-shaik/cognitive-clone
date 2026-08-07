@@ -33,12 +33,12 @@ command_poller_started = False
 # Hardware-facing names/units stay stable here. The Windows fusion layer owns
 # canonical model-feature mirroring so raw provenance remains auditable.
 WINDOWS_SIGNALS_URL = os.getenv(
-    "SEVENTH_SENSE_SIGNALS_URL", "http://192.168.1.81:8420/api/v1/signals/batch"
+    "SEVENTH_SENSE_SIGNALS_URL", "http://10.73.51.82:8420/api/v1/signals/batch"
 )
 DEVICE_ID = os.getenv("SEVENTH_SENSE_DEVICE_ID", "unoq-01")
 WINDOWS_COMMAND_POLL_URL = os.getenv(
     "SEVENTH_SENSE_COMMAND_POLL_URL",
-    f"http://192.168.1.81:8420/api/v1/devices/arduino/commands/next?device_id={DEVICE_ID}",
+    f"http://10.73.51.82:8420/api/v1/devices/arduino/commands/next?device_id={DEVICE_ID}",
 )
 COMMAND_SERVER_HOST = os.getenv("SEVENTH_SENSE_COMMAND_HOST", "0.0.0.0")
 COMMAND_SERVER_PORT = int(os.getenv("SEVENTH_SENSE_COMMAND_PORT", "8765"))

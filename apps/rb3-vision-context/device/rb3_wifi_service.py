@@ -543,7 +543,7 @@ def _utc_now() -> str:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--backend", default="ws://192.168.1.81:8420/api/v1/devices/rb3/ws")
+    parser.add_argument("--backend", default="ws://10.73.51.82:8420/api/v1/devices/rb3/ws")
     parser.add_argument("--agent", default="/data/seventh-sense-rb3/rb3_device_agent.py")
     parser.add_argument("--camera", type=int, default=0)
     parser.add_argument("--interval", type=float, default=1.0)

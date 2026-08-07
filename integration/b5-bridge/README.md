@@ -27,20 +27,20 @@ new evidence changes the picture — see CC-029.
 Board and host on the same Wi-Fi network; no `adb` involved.
 
 ```
-UNO Q Wi-Fi:    192.168.1.254
-Windows Wi-Fi:  192.168.1.81
+UNO Q Wi-Fi:    assigned by the current Wi-Fi network
+Windows Wi-Fi:  10.73.51.82
 Backend port:   8420  (must be bound to an interface reachable from the LAN, not 127.0.0.1-only)
 Firewall:       inbound TCP 8420 allowed, Private profile
 ```
 
 Board-side Python posts `LiveSignalEvent`-shaped batches directly to
-`http://192.168.1.81:8420/api/v1/signals/batch` — see
+`http://10.73.51.82:8420/api/v1/signals/batch` — see
 `firmware/arduino-unoq/apps/seventh-sense-sensors/README.md` for the forwarding architecture
 (bounded queue, daemon worker, batching, retry/backoff).
 
 ## Known production gaps (see `feedback/issue-log.md` CC-034/CC-035)
 
-- The Windows-side IP (`192.168.1.81`) is hardcoded and tied to one machine's current DHCP-assigned
+- The Windows-side IP (`10.73.51.82`) is hardcoded and tied to one machine's current DHCP-assigned
   address — not portable, not production-safe as-is.
 - The backend must be started bound to a LAN-reachable interface and the firewall rule must exist;
   neither is currently enforced by a setup script.

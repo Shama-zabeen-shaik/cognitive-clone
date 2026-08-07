@@ -25,7 +25,7 @@ class Settings(BaseSettings):
         "http://127.0.0.1:5173",
         "http://localhost:4177",
         "http://127.0.0.1:4177",
-        "http://192.168.1.81:4177",
+        "http://10.73.51.82:4177",
     ]
 
     feature_schema_version: str = "1.0.0"
@@ -50,9 +50,9 @@ class Settings(BaseSettings):
     # on machines without Bluetooth hardware.
     bluetooth_enabled: bool = False
 
-    # Arduino UNO Q command endpoint. This is a LAN-local, non-cloud path
-    # exposed by the board app for synchronized ambient support.
-    arduino_command_url: str = "http://192.168.1.254:8765/command"
+    # Legacy laptop-to-board command endpoint. The demo uses the outbound-polled
+    # command queue instead, so no DHCP-assigned board address is required.
+    arduino_command_url: str | None = None
     arduino_command_token: str | None = None
 
 

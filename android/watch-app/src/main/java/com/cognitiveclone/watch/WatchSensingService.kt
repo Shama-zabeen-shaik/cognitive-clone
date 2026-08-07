@@ -357,7 +357,7 @@ class WatchSensingService : Service(), SensorEventListener {
     }
 
     companion object {
-        const val DEFAULT_ENDPOINT = "ws://192.168.1.81:8420/api/v1/devices/watch/ws"
+        const val DEFAULT_ENDPOINT = "ws://10.73.51.82:8420/api/v1/devices/watch/ws"
         const val STATUS_PREFERENCES = "watch_live_status"
         const val KEY_CONNECTION = "connection"
         const val KEY_HEART_RATE = "heart_rate"
