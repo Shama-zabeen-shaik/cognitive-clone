@@ -25,7 +25,7 @@ test("normalizes valid live dashboard envelopes", () => {
   const next = normalizeDashboardEnvelope({
     topic: "dashboard.state",
     payload: {
-      cognitive_load: 74,
+      cognitive_load: 74.4,
       confidence: 0.82,
       device_contributions: [
         { device_type: "watch", connected: true, freshness_seconds: 3 },

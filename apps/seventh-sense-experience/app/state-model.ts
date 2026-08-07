@@ -377,7 +377,7 @@ export function normalizeDashboardEnvelope(raw: unknown, current: ExperienceStat
   if (envelope.topic !== "dashboard.state") return null;
   const scoreValue = Number(payload.cognitive_load ?? payload.score ?? payload.load_score);
   if (!Number.isFinite(scoreValue)) return null;
-  const score = Math.max(0, Math.min(100, scoreValue));
+  const score = Math.max(0, Math.min(100, Math.round(scoreValue)));
   const isRecovering = payload.recovery_status === "recovering" || payload.orchestration_phase === "support_active" || payload.orchestration_phase === "recovery_observed";
   const state: CognitiveState = isRecovering ? "Recovering" : score >= 72 ? "High cognitive load" : score >= 50 ? "Load rising" : score >= 25 ? "Focused" : "Balanced";
   const contributions = Array.isArray(payload.device_contributions)
