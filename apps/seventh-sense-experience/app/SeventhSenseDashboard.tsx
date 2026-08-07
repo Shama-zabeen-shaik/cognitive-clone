@@ -233,13 +233,11 @@ function NowView({ state, contributors, feedback, onReasoning, onDevice, onFeedb
 }
 
 function StateAvatar({ score, state }: { score: number; state: ExperienceState["cognitiveState"] }) {
-  const expression = score >= 72 ? "concerned" : score >= 52 ? "alert" : state === "Recovering" ? "relieved" : "calm";
-  const label = expression === "concerned" ? "Nori looks concerned" : expression === "alert" ? "Nori is attentive" : expression === "relieved" ? "Nori looks relieved" : "Nori looks calm";
-  return <div className={`state-avatar companion ${expression}`} role="img" aria-label={`${label} based on the current estimated load`}>
-    <i className="companion-tail"/><i className="companion-ear left"/><i className="companion-ear right"/>
-    <span className="companion-body"><i className="companion-belly"/><span className="companion-face"><i className="eye left"/><i className="eye right"/><i className="brow left"/><i className="brow right"/><i className="cheek left"/><i className="cheek right"/><i className="mouth"/></span></span>
-    <i className="companion-arm left"/><i className="companion-arm right"/><i className="companion-foot left"/><i className="companion-foot right"/>
-    <small>Nori</small>
+  const expression = state === "Recovering" ? "relieved" : score >= 72 ? "concerned" : score >= 52 ? "alert" : "calm";
+  const label = expression === "concerned" ? "Pip looks gently concerned" : expression === "alert" ? "Pip is attentive" : expression === "relieved" ? "Pip looks relieved" : "Pip looks calm";
+  return <div className={`state-avatar mascot ${expression}`} role="img" aria-label={`${label} based on the current estimated load`}>
+    <span className="mascot-sprite" aria-hidden="true" />
+    <small>Pip</small>
   </div>;
 }
 
