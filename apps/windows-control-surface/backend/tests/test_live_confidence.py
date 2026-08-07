@@ -64,6 +64,29 @@ def test_arduino_distance_is_labeled_as_uncalibrated_proximity():
     assert "uncalibrated" in evidence[0].statement.lower()
 
 
+def test_arduino_card_exposes_distance_temperature_and_humidity_separately():
+    service = LiveStateService(MagicMock())
+    service.inference_backend.latency_stats.last_latency_ms = None
+    service.device_states = {"arduino": _state("arduino", DeviceType.arduino)}
+
+    contributions = service._device_contributions(
+        {
+            "screen_distance_mean_cm": 51.2,
+            "ambient_temperature_mean_c": 23.45,
+            "ambient_humidity_mean_percent": 48.7,
+        },
+        {"arduino": 1.0},
+        {},
+    )
+    arduino = next(item for item in contributions if item.device_type == "arduino")
+
+    assert [(item.label, item.value) for item in arduino.metrics] == [
+        ("Distance from screen", "51 cm"),
+        ("Room temperature", "23.4°C"),
+        ("Relative humidity", "49% RH"),
+    ]
+
+
 def test_phone_summary_remains_live_between_power_managed_publishes():
     service = LiveStateService(MagicMock())
     service.inference_backend.latency_stats.last_latency_ms = None

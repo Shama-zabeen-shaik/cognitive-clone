@@ -154,6 +154,10 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid
 .device-card strong { font: 500 17px var(--font-display); }
 .device-card small { margin-top: 4px; color: var(--ink-faint); font-size: 9px; text-transform: uppercase; letter-spacing: .06em; }
 .device-card p { min-height: 36px; margin: 19px 0; color: var(--ink-soft); font-size: 11px; line-height: 1.5; }
+.device-card-signals { display: grid; gap: 7px; margin: -6px 0 16px; }
+.device-card-signals > span { padding: 8px 9px; border-radius: 10px; background: var(--muted); }
+.device-card-signals small { margin: 0 0 3px; font-size: 7px; line-height: 1.25; }
+.device-card-signals b { display: block; color: var(--ink); font-size: 11px; font-weight: 750; }
 .device-card .contribution { color: var(--accent-strong); font-size: 10px; font-weight: 700; }
 footer { margin-top: 52px; padding-top: 20px; display: flex; justify-content: space-between; gap: 20px; border-top: 1px solid var(--line); color: var(--ink-faint); font-size: 10px; }
 

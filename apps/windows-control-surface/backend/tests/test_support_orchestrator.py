@@ -4,9 +4,24 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from fastapi.testclient import TestClient
 
+from app.main import app
 from app.schemas.dashboard import SupportActionRequest
 from app.services.support_orchestrator import orchestrate_support
+
+
+def test_local_dashboard_origin_can_dispatch_support() -> None:
+    response = TestClient(app).options(
+        "/api/v1/dashboard/support",
+        headers={
+            "Origin": "http://127.0.0.1:4177",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://127.0.0.1:4177"
 
 
 @pytest.mark.asyncio

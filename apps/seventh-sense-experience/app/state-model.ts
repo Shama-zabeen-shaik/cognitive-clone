@@ -350,11 +350,11 @@ function normalizedConfidence(value: unknown, fallback: number): number {
   return Math.max(0, Math.min(100, Math.round(raw <= 1 ? raw * 100 : raw)));
 }
 
-function liveMetricSignals(value: unknown, quality: number): DeviceSignal[] {
+function liveMetricSignals(value: unknown, quality: number, deviceId: DeviceId): DeviceSignal[] {
   if (!Array.isArray(value)) return [];
   return value.map(recordValue).filter((item): item is Record<string, unknown> => item !== null).flatMap(item => {
     if (typeof item.label !== "string" || typeof item.value !== "string") return [];
-    return [{ label: item.label, value: item.value, kind: "Derived" as const, quality, enabled: true }];
+    return [{ label: item.label, value: item.value, kind: deviceId === "arduino" ? "Measured" as const : "Derived" as const, quality, enabled: true }];
   });
 }
 
@@ -485,7 +485,7 @@ export function normalizeDashboardEnvelope(raw: unknown, current: ExperienceStat
       const update = deviceUpdates.get(device.id);
       if (!update) return device;
       const connected = update.connected === true;
-      const signals = liveMetricSignals(update.metrics, payloadQuality);
+      const signals = liveMetricSignals(update.metrics, payloadQuality, device.id);
       return {
         ...device,
         status: connected ? "connected" : "disconnected",

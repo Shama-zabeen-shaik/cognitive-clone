@@ -42,6 +42,34 @@ test("normalizes valid live dashboard envelopes", () => {
   assert.equal(next?.devices.find(device => device.id === "arduino")?.status, "disconnected");
 });
 
+test("shows each live Arduino workspace measurement as its own signal", () => {
+  const next = normalizeDashboardEnvelope({
+    topic: "dashboard.state",
+    payload: {
+      cognitive_load: 31,
+      confidence: 0.91,
+      device_contributions: [{
+        device_type: "arduino",
+        connected: true,
+        freshness_seconds: 1.2,
+        metrics: [
+          { label: "Distance from screen", value: "51 cm" },
+          { label: "Room temperature", value: "23.4°C" },
+          { label: "Relative humidity", value: "49% RH" },
+        ],
+      }],
+    },
+  }, scenarios.balanced);
+  const signals = next?.devices.find(device => device.id === "arduino")?.signals;
+
+  assert.deepEqual(signals?.map(signal => [signal.label, signal.value]), [
+    ["Distance from screen", "51 cm"],
+    ["Room temperature", "23.4°C"],
+    ["Relative humidity", "49% RH"],
+  ]);
+  assert.ok(signals?.every(signal => signal.kind === "Measured"));
+});
+
 test("applies live device connection envelopes", () => {
   const disconnected = withDeviceStatus(scenarios.high, "rb3", "disconnected");
   const next = normalizeDashboardEnvelope({ topic: "device.state", payload: { device_type: "rb3_vision", connected: true } }, disconnected);

@@ -23,12 +23,32 @@ type Tab = "now" | "events" | "insights";
 type Sheet = "settings" | "reasoning" | "demo" | null;
 type PrivacySettings = { watch: boolean; rb3: boolean; arduino: boolean; phone: boolean; proactive: boolean };
 type UserProfile = { displayName: string; recoveryStyle: RecoveryMode; defaultActions: Record<string, boolean>; customizedActions?: boolean };
+type SupportMode = "guided_breathing" | "clear";
+type SupportTargetResult = { target: string; status: "dispatched" | "unavailable" | "failed" };
 
 const defaultProfile: UserProfile = {
   displayName: "Seventh Sense user",
   recoveryStyle: "Quiet",
   defaultActions: recoveryActionsForMode("Quiet"),
 };
+
+function supportEndpoint(): string {
+  const configured = (import.meta as ImportMeta & { env?: Record<string, string> }).env?.VITE_SEVENTH_SENSE_API;
+  if (configured) return `${configured.replace(/\/$/, "")}/api/v1/dashboard/support`;
+  const protocol = window.location.protocol === "https:" ? "https:" : "http:";
+  return `${protocol}//${window.location.hostname}:8420/api/v1/dashboard/support`;
+}
+
+async function requestSupport(mode: SupportMode, durationSeconds: number): Promise<SupportTargetResult[]> {
+  const response = await fetch(supportEndpoint(), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ mode, duration_seconds: durationSeconds, audio_allowed: false }),
+  });
+  if (!response.ok) throw new Error(`Support dispatch failed with HTTP ${response.status}`);
+  const body = await response.json() as { results?: SupportTargetResult[] };
+  return Array.isArray(body.results) ? body.results : [];
+}
 
 const iconPaths: Record<string, React.ReactNode> = {
   spark: <><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><path d="m5.6 5.6 2.8 2.8m7.2 7.2 2.8 2.8m0-12.8-2.8 2.8m-7.2 7.2-2.8 2.8"/></>,
@@ -121,22 +141,36 @@ export default function SeventhSenseDashboard() {
 
   const startRecovery = () => {
     setActiveRecovery(true); setSecondsLeft(state.recommendation.duration); setSheet(null);
-    const order: CommandStatus[] = ["Sent", "Accepted by device", "Started"];
-    order.forEach((status, index) => setTimeout(() => {
-      setCommands(current => Object.fromEntries(Object.keys(current).map(id => [id, state.recommendation.actions.some(action => action.device === id) ? status : current[id as DeviceId]])) as Record<DeviceId, CommandStatus>);
-    }, 450 * (index + 1)));
+    const actionTargets = new Set(state.recommendation.actions.map(action => action.device));
+    setCommands(current => Object.fromEntries(Object.keys(current).map(id => [
+      id,
+      actionTargets.has(id as DeviceId) ? (id === "laptop" ? "Started" : "Preparing") : current[id as DeviceId],
+    ])) as Record<DeviceId, CommandStatus>);
+    void requestSupport("guided_breathing", state.recommendation.duration).then(results => {
+      const byTarget = new Map(results.map(result => [result.target, result.status]));
+      setCommands(current => Object.fromEntries(Object.keys(current).map(id => {
+        if (!actionTargets.has(id as DeviceId) || id === "laptop") return [id, current[id as DeviceId]];
+        return [id, byTarget.get(id) === "dispatched" ? "Sent" : "Failed"];
+      })) as Record<DeviceId, CommandStatus>);
+    }).catch(() => {
+      setCommands(current => Object.fromEntries(Object.keys(current).map(id => [
+        id,
+        actionTargets.has(id as DeviceId) && id !== "laptop" ? "Failed" : current[id as DeviceId],
+      ])) as Record<DeviceId, CommandStatus>);
+    });
   };
 
   useEffect(() => {
     if (!activeRecovery) return;
     const timer = setInterval(() => setSecondsLeft(current => {
-      if (current <= 1) { clearInterval(timer); setActiveRecovery(false); setState(structuredClone(scenarios.recovery)); setCommands(statuses => Object.fromEntries(Object.keys(statuses).map(id => [id, "Completed"])) as Record<DeviceId, CommandStatus>); return 0; }
+      if (current <= 1) { clearInterval(timer); setActiveRecovery(false); void requestSupport("clear", 15); setState(structuredClone(scenarios.recovery)); setCommands(statuses => Object.fromEntries(Object.keys(statuses).map(id => [id, "Completed"])) as Record<DeviceId, CommandStatus>); return 0; }
       return current - 1;
     }), 1000);
     return () => clearInterval(timer);
   }, [activeRecovery]);
 
   const completeRecovery = () => {
+    void requestSupport("clear", 15);
     setActiveRecovery(false); setState(structuredClone(scenarios.recovery));
     setCommands(statuses => Object.fromEntries(Object.keys(statuses).map(id => [id, "Completed"])) as Record<DeviceId, CommandStatus>);
   };
@@ -174,11 +208,12 @@ export default function SeventhSenseDashboard() {
             onReasoning={() => setSheet("reasoning")}
             onDevice={setDevice}
             onFeedback={setFeedback}
+            onStartRecovery={startRecovery}
           />
         ) : tab === "events" ? <EventsView events={state.events?.length ? state.events : eventSnapshots} onRepeat={startRecovery} /> : <InsightsView />}
       </div>
 
-      {activeRecovery && <RecoveryMode state={state} seconds={secondsLeft} commands={commands} onCancel={() => setActiveRecovery(false)} onComplete={completeRecovery} />}
+      {activeRecovery && <RecoveryMode state={state} seconds={secondsLeft} commands={commands} onCancel={() => { void requestSupport("clear", 15); setActiveRecovery(false); }} onComplete={completeRecovery} />}
       {sheet === "reasoning" && <ReasoningSheet state={state} onClose={() => setSheet(null)} />}
       {sheet === "settings" && <SettingsSheet paused={paused} setPaused={setPaused} privacy={privacy} setPrivacy={setPrivacy} profile={profile} setProfile={setProfile} onDemo={() => setSheet("demo")} onClose={() => setSheet(null)} />}
       {sheet === "demo" && <DemoSheet state={state} onScenario={loadScenario} onState={setState} onClose={() => setSheet(null)} />}
@@ -187,9 +222,9 @@ export default function SeventhSenseDashboard() {
   );
 }
 
-function NowView({ state, contributors, feedback, onReasoning, onDevice, onFeedback }: {
+function NowView({ state, contributors, feedback, onReasoning, onDevice, onFeedback, onStartRecovery }: {
   state: ExperienceState; contributors: Contributor[]; feedback: string | null;
-  onReasoning: () => void; onDevice: (device: Device) => void; onFeedback: (feedback: string) => void;
+  onReasoning: () => void; onDevice: (device: Device) => void; onFeedback: (feedback: string) => void; onStartRecovery: () => void;
 }) {
   const circumference = 2 * Math.PI * 70;
   const hasRecovery = state.beforeScore !== undefined;
@@ -221,11 +256,26 @@ function NowView({ state, contributors, feedback, onReasoning, onDevice, onFeedb
       </div>
     </section>
 
+    {!hasRecovery && <section className="recommendation" aria-labelledby="support-title">
+      <div className="recommendation-lead">
+        <p className="eyebrow">Available whenever you want it</p>
+        <span className="duration">{state.recommendation.duration} sec</span>
+        <h2 id="support-title">{state.recommendation.name}</h2>
+        <p className="purpose">{state.recommendation.purpose}</p>
+        <p className="reason">{state.recommendation.reason}</p>
+        <div className="recommendation-actions"><button className="primary-button" onClick={onStartRecovery}>Breathe with Nori <Icon name="arrow" size={17}/></button></div>
+      </div>
+      <div className="orchestration" aria-label="Devices used for this reset">
+        <p className="eyebrow">Local orchestration</p>
+        {state.recommendation.actions.map(action => <div className="action-row" key={action.device}><span className="device-glyph">{deviceName(action.device).slice(0, 1)}</span><span><strong>{deviceName(action.device)}</strong><small>{action.label}</small></span><span className="ready-dot">Ready</span></div>)}
+      </div>
+    </section>}
+
     {hasRecovery && <FeedbackCard feedback={feedback} onFeedback={onFeedback} noImprovement={state.noImprovement} />}
 
     <section className="section-block ecosystem" aria-labelledby="ecosystem-title">
       <div className="section-heading"><div><p className="eyebrow">Connected ecosystem</p><h2 id="ecosystem-title">Five views. One careful estimate.</h2></div><p className="section-note">Each device sees only part of the situation.</p></div>
-      <div className="device-strip">{state.devices.map(item => <button className={`device-card ${item.status}`} key={item.id} onClick={() => onDevice(item)}><div className="device-top"><span className="device-glyph large">{item.name.slice(0, 1)}</span><span className={`connection-dot ${item.status}`} /></div><strong>{item.name}</strong><small>{item.status === "connected" ? `${item.mode} · ${item.freshness}` : item.status}</small><p>{item.role}</p><span className="contribution">{item.contribution}</span></button>)}</div>
+      <div className="device-strip">{state.devices.map(item => <button className={`device-card ${item.status} ${item.id === "arduino" ? "arduino-card" : ""}`} key={item.id} onClick={() => onDevice(item)}><div className="device-top"><span className="device-glyph large">{item.name.slice(0, 1)}</span><span className={`connection-dot ${item.status}`} /></div><strong>{item.name}</strong><small>{item.status === "connected" ? `${item.mode} · ${item.freshness}` : item.status}</small><p>{item.role}</p>{item.id === "arduino" && <div className="device-card-signals">{item.signals.slice(0, 3).map(signal => <span key={signal.label}><small>{signal.label}</small><b>{signal.value}</b></span>)}</div>}<span className="contribution">{item.contribution}</span></button>)}</div>
     </section>
 
     <footer><span>Seventh Sense offers observations, not diagnoses.</span><span>Raw camera and content data are not retained.</span></footer>

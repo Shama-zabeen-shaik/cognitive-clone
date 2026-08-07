@@ -876,13 +876,16 @@ class LiveStateService:
                 humidity = self._finite_value(features, "ambient_humidity_mean_percent")
                 metrics = [
                     metric(
-                        "Proximity estimate",
-                        f"{distance:.0f} cm · uncalibrated" if distance is not None else "Waiting",
+                        "Distance from screen",
+                        f"{distance:.0f} cm" if distance is not None else "Waiting",
                     ),
                     metric(
-                        "Room comfort",
-                        f"{temperature:.1f}°C · {humidity:.0f}% RH"
-                        if temperature is not None and humidity is not None else "Waiting",
+                        "Room temperature",
+                        f"{temperature:.1f}°C" if temperature is not None else "Waiting",
+                    ),
+                    metric(
+                        "Relative humidity",
+                        f"{humidity:.0f}% RH" if humidity is not None else "Waiting",
                     ),
                 ]
             elif device_type == "phone":

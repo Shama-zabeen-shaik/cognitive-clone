@@ -9,10 +9,9 @@
 // dummy int, reusing start_roundtrip's shape), so nothing is emitted before
 // Python is listening.
 //
-// Slice 2 adds Buttons (debounced, edge-triggered) and Knob (polled at a
-// fixed interval, emitted only on change, coalescing rapid turns). Pixels,
-// Buzzer, Distance, and Thermo remain initialized but inactive - later
-// slices.
+// Inputs are shaped on the MCU before crossing RouterBridge. Outputs are
+// non-blocking: guided breathing runs as a 4-second inhale / 6-second exhale
+// light pulse while telemetry continues to stream.
 
 #include "Arduino_RouterBridge.h"
 #include <Arduino_Modulino.h>
@@ -74,6 +73,11 @@ uint32_t thermo_last_poll_ms = 0;
 uint32_t thermo_last_emit_ms = 0;
 
 static const uint8_t PIXELS_BRIGHTNESS = 20;
+static const uint8_t PIXELS_BREATHING_MIN_BRIGHTNESS = 3;
+static const uint32_t PIXELS_ANIMATION_INTERVAL_MS = 50;
+static const uint32_t BREATHING_INHALE_MS = 4000;
+static const uint32_t BREATHING_EXHALE_MS = 6000;
+static const uint32_t BREATHING_CYCLE_MS = BREATHING_INHALE_MS + BREATHING_EXHALE_MS;
 
 static const size_t BUZZER_FREQ_HZ = 440;
 static const size_t BUZZER_DURATION_MS = 150;
@@ -87,6 +91,10 @@ enum PixelState {
     STATE_OFF         = 5
 };
 
+PixelState active_pixel_state = STATE_OFF;
+uint32_t breathing_started_ms = 0;
+uint32_t pixel_last_animation_ms = 0;
+
 static int32_t median_of_3(int32_t a, int32_t b, int32_t c) {
     if (a > b) { int32_t t = a; a = b; b = t; }
     if (b > c) { int32_t t = b; b = c; c = t; }
@@ -94,11 +102,41 @@ static int32_t median_of_3(int32_t a, int32_t b, int32_t c) {
     return b;
 }
 
-void set_all_pixels(uint8_t r, uint8_t g, uint8_t b) {
+void set_all_pixels(uint8_t r, uint8_t g, uint8_t b, uint8_t brightness = PIXELS_BRIGHTNESS) {
     for (int i = 0; i < 8; i++) {
-        pixels.set(i, r, g, b, PIXELS_BRIGHTNESS);
+        pixels.set(i, r, g, b, brightness);
     }
     pixels.show();
+}
+
+void render_breathing_pixels(uint32_t now) {
+    uint32_t cycle_ms = (now - breathing_started_ms) % BREATHING_CYCLE_MS;
+    float level;
+    if (cycle_ms < BREATHING_INHALE_MS) {
+        level = (float)cycle_ms / (float)BREATHING_INHALE_MS;
+    } else {
+        level = 1.0f - ((float)(cycle_ms - BREATHING_INHALE_MS) / (float)BREATHING_EXHALE_MS);
+    }
+
+    // Smoothstep avoids a visible jump at the inhale/exhale boundary.
+    float eased = level * level * (3.0f - 2.0f * level);
+    uint8_t brightness = PIXELS_BREATHING_MIN_BRIGHTNESS +
+        (uint8_t)roundf(eased * (PIXELS_BRIGHTNESS - PIXELS_BREATHING_MIN_BRIGHTNESS));
+    set_all_pixels(0, 145, 255, brightness);
+}
+
+void render_static_pixel_state() {
+    switch (active_pixel_state) {
+        case STATE_CALM:        set_all_pixels(0, 255, 0);   break;
+        case STATE_LOAD_RISING: set_all_pixels(255, 255, 0); break;
+        case STATE_OVERLOAD:    set_all_pixels(255, 0, 0);   break;
+        case STATE_FOCUS:       set_all_pixels(170, 0, 255); break;
+        case STATE_OFF:
+        default:
+            pixels.clear();
+            pixels.show();
+            break;
+    }
 }
 
 void start_stream(int32_t ignored);
@@ -155,6 +193,14 @@ void loop() {
     if (!inventory_sent) {
         Bridge.notify("module_inventory", inventory_bitmask);
         inventory_sent = true;
+    }
+
+    if (found[BIT_PIXELS] && active_pixel_state == STATE_BREATHING) {
+        uint32_t now = millis();
+        if (now - pixel_last_animation_ms >= PIXELS_ANIMATION_INTERVAL_MS) {
+            pixel_last_animation_ms = now;
+            render_breathing_pixels(now);
+        }
     }
 
     if (found[BIT_BUTTONS]) {
@@ -287,17 +333,16 @@ void pixels_state(int32_t state_code) {
     // Bridge.call()/notify(), no logging.
     if (!found[BIT_PIXELS]) return;
 
-    switch (state_code) {
-        case STATE_CALM:        set_all_pixels(0, 255, 0);   break;
-        case STATE_LOAD_RISING: set_all_pixels(255, 255, 0); break;
-        case STATE_OVERLOAD:    set_all_pixels(255, 0, 0);   break;
-        case STATE_FOCUS:       set_all_pixels(170, 0, 255); break;
-        case STATE_BREATHING:   set_all_pixels(0, 0, 255);   break;
-        case STATE_OFF:
-        default:
-            pixels.clear();
-            pixels.show();
-            break;
+    if (state_code < STATE_CALM || state_code > STATE_OFF) {
+        state_code = STATE_OFF;
+    }
+    active_pixel_state = (PixelState)state_code;
+    if (active_pixel_state == STATE_BREATHING) {
+        breathing_started_ms = millis();
+        pixel_last_animation_ms = breathing_started_ms;
+        render_breathing_pixels(breathing_started_ms);
+    } else {
+        render_static_pixel_state();
     }
 }
 
@@ -312,6 +357,7 @@ void buzzer_once(int32_t ignored) {
 void outputs_clear(int32_t ignored) {
     // provide_safe.
     (void)ignored;
+    active_pixel_state = STATE_OFF;
     if (found[BIT_PIXELS]) {
         pixels.clear();
         pixels.show();

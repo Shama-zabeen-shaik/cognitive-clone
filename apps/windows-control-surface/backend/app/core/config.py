@@ -20,7 +20,13 @@ class Settings(BaseSettings):
     environment: str = "development"
     host: str = "127.0.0.1"
     port: int = 8420
-    cors_allow_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    cors_allow_origins: list[str] = [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:4177",
+        "http://127.0.0.1:4177",
+        "http://192.168.1.81:4177",
+    ]
 
     feature_schema_version: str = "1.0.0"
 

@@ -2,28 +2,40 @@
 
 The production Seventh Sense App Lab project: one unified sketch + board-side Python app
 initializing all six confirmed Modulino modules, streaming real sensor events to the Windows
-backend, and accepting local orchestration commands for Pixels and Buzzer.
+backend over Wi-Fi, and accepting local orchestration commands for Pixels and Buzzer.
 
-**Not yet exported/vendored as a `.zip`**, unlike `stage2-notify-test`/`stage3-roundtrip-test`
-above it in this directory. Those were frozen the moment they passed, because each was a narrow,
-complete proof of one mechanism. This app is still active development — Knob reliability and
-Windows→board control are both open — so freezing it now would misrepresent it as done. It will be
-exported, vendored, committed, and recovery-tested the same way once it reaches a stable point.
+The importable demo package is saved beside this folder as
+`seventh-sense-sensors-demo-ready-over-wifi.zip`. It contains one root
+`seventh-sense-sensors` folder with `app.yaml`, `python/`, and `sketch/`.
 
-## Status, 2026-08-05
+## Demo-ready Wi-Fi flow, 2026-08-07
 
-Board-to-Windows event ingestion is **complete and verified**. Canonical
-feature-name/unit alignment is implemented and tested in the backend. The
-Windows-to-board command server and dispatcher are implemented in source, but
-the command server has **not yet been deployed and verified on the attached
-physical board**. Do not describe bidirectional Arduino control as verified
-until `GET :8765/health` and a real Pixels command pass.
+The board sends distance, temperature, and humidity directly to the laptop at
+`192.168.1.81:8420`. The dashboard exposes them as three separate values on the
+Arduino UNO Q card. Starting **Breathe with Nori** calls the backend support
+orchestrator; the board polls the outbound command queue and runs a non-blocking
+4-second inhale / 6-second exhale light pulse. Completing or cancelling the
+reset queues `outputs_clear`, which turns the Pixels and Buzzer off.
+
+For the demo:
+
+1. Start the backend bound to `0.0.0.0:8420` and allow TCP 8420 on the Private
+   Windows Firewall profile.
+2. Confirm the laptop Wi-Fi address is `192.168.1.81` and the UNO Q is on the
+   same network.
+3. Import `seventh-sense-sensors-demo-ready-over-wifi.zip` into App Lab and
+   press **Run**.
+4. Confirm App Lab logs show `B5_FORWARD_BATCH status=200` and
+   `COMMAND_POLLED` when a guided reset starts.
+5. Open the dashboard at `http://192.168.1.81:4177`, verify the Arduino card
+   shows fresh distance, room temperature, and relative humidity, then select
+   **Breathe with Nori** and confirm the Pixels pulse.
 
 ## Module status
 
 | Module | Status |
 | --- | --- |
-| Pixels | Verified — discovery, all 8 pixels, low/moderate explicit brightness, six state colors, `outputs.clear` |
+| Pixels | Demo-ready — discovery, all 8 pixels, six state colors, non-blocking guided-breathing pulse, `outputs.clear` |
 | Buttons | Verified — debounced, edge-triggered, `button.helpful`/`button.not_helpful`, confirmed non-blocking |
 | Knob | **Proven functional but intermittent across runs** — see `feedback/issue-log.md` CC-031. Root cause not confirmed; code reviewed clean on two separate occasions |
 | Distance | Verified — median-of-3 filtered, 80 mm deadband (justified from observed bench noise, not guessed), 10 s heartbeat |
@@ -85,10 +97,10 @@ value as `SEVENTH_SENSE_ARDUINO_COMMAND_TOKEN`; otherwise the endpoint reports
 - **CC-031** — Knob intermittent across runs, root cause unconfirmed.
 - **CC-032** — resolved in source and automated tests; physical updated-sketch
   verification remains.
-- **CC-033** — implemented in source; physical App Lab deployment/verification
-  remains.
-- **CC-034** — current transport is not production-safe: requires the backend bound to
-  `0.0.0.0:8420` (not the loopback-only default), a manually-added Windows Firewall rule, and a
-  hardcoded LAN IP tied to one machine's current address.
+- The saved package is demo-ready for the current Wi-Fi layout. Moving to a
+  different network requires changing the two backend URLs or supplying the
+  documented environment overrides.
+- The backend must be bound to `0.0.0.0:8420` with a Private-profile Windows
+  Firewall rule. This is an explicit local-network demo dependency.
 - **CC-035** — the forwarding worker is a daemon thread with no verified App Lab shutdown hook;
   anything queued or in flight is lost on Stop, not gracefully drained.
