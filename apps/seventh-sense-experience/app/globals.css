@@ -70,10 +70,10 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid
 .hero-meta span { padding: 9px 13px; border: 1px solid var(--line); border-radius: 999px; background: rgba(255,255,255,.64); color: var(--ink-faint); font-size: 11px; }
 .hero-meta b { color: var(--ink); }
 .load-orbit { width: 220px; height: 220px; position: relative; display: grid; place-items: center; z-index: 1; }
-.state-visuals { min-width: 490px; display: flex; align-items: center; justify-content: flex-end; gap: 26px; position: relative; z-index: 1; }
-.state-avatar.mascot { width: 226px; height: 252px; flex: 0 0 226px; display: grid; grid-template-rows: 1fr auto; justify-items: center; position: relative; filter: drop-shadow(0 20px 22px rgba(39,75,64,.13)); animation: pip-calm 3.8s ease-in-out infinite; }
+.state-visuals { width: 560px; min-width: 560px; display: flex; align-items: center; justify-content: space-between; gap: 20px; position: relative; z-index: 1; }
+.state-avatar.mascot { width: 280px; height: 304px; flex: 0 0 280px; display: grid; grid-template-rows: 1fr auto; justify-items: center; position: relative; filter: drop-shadow(0 20px 22px rgba(39,75,64,.13)); animation: pip-calm 3.8s ease-in-out infinite; }
 .state-avatar.mascot > small { color: var(--ink-faint); font-size: 9px; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; }
-.mascot-sprite { width: 226px; height: 226px; display: block; background: url("/pip-sprite.png") no-repeat 0 0 / 200% 200%; transform-origin: center bottom; }
+.mascot-sprite { width: 280px; height: 280px; display: block; background: url("/pip-sprite.png") no-repeat 0 0 / 200% 200%; transform-origin: center bottom; }
 .state-avatar.alert { animation-name: pip-attentive; animation-duration: 2.6s; }
 .state-avatar.alert .mascot-sprite { background-position: 100% 0; }
 .state-avatar.concerned { animation-name: pip-concerned; animation-duration: 3.2s; }
@@ -378,7 +378,9 @@ footer { margin-top: 72px; padding-top: 24px; display: flex; justify-content: sp
 @media (max-width: 980px) {
   .state-hero { grid-template-columns: 1fr; min-height: auto; gap: 35px; }
   .load-orbit { width: 170px; height: 170px; }
-  .state-visuals { width: 100%; min-width: 0; justify-content: flex-end; }
+  .state-visuals { width: 100%; min-width: 0; justify-content: space-between; }
+  .state-avatar.mascot { width: 250px; height: 274px; flex-basis: 250px; }
+  .mascot-sprite { width: 250px; height: 250px; }
   .contributor-card { min-height: auto; }
   .recommendation { grid-template-columns: 1fr; }
   .orchestration { border-left: 0; border-top: 1px solid #34433c; }
@@ -401,10 +403,11 @@ footer { margin-top: 72px; padding-top: 24px; display: flex; justify-content: sp
   .state-hero { padding: 35px 26px; border-radius: 23px; }
   .hero-copy h1, .insights-intro h1 { font-size: 43px; }
   .hero-summary { margin: 19px 0 24px; font-size: 15px; }
-  .load-orbit { justify-self: center; }
-  .state-visuals { justify-content: flex-end; gap: 4px; }
-  .state-avatar.mascot { width: 152px; height: 176px; flex-basis: 152px; }
-  .mascot-sprite { width: 152px; height: 152px; }
+  .load-orbit { width: 122px; height: 122px; justify-self: start; }
+  .load-orbit strong { font-size: 51px; }
+  .state-visuals { justify-content: space-between; gap: 0; }
+  .state-avatar.mascot { width: 170px; height: 194px; flex-basis: 170px; }
+  .mascot-sprite { width: 170px; height: 170px; }
   .contributors-grid { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px; }
   .contributor-card.compact { min-width: 255px; flex: 1 0 calc((100% - 20px) / 3); scroll-snap-align: start; }
   .section-block, .recommendation { margin-top: 54px; }
